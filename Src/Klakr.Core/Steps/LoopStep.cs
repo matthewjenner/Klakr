@@ -3,7 +3,7 @@ namespace Klakr.Core.Steps;
 /// <summary>
 /// Repeats its child steps. <see cref="Ordering"/> decides how children are scheduled; with a
 /// fixed <see cref="Iterations"/> count the loop ends after that many passes (or cascade cycles,
-/// for the priority orderings), otherwise it runs until the run is cancelled. Loops may nest.
+/// for the priority orderings), otherwise it runs until the run is canceled. Loops may nest.
 /// </summary>
 public sealed record LoopStep : IStep
 {

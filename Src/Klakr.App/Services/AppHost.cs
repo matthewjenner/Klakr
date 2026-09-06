@@ -1,4 +1,6 @@
+using System.Runtime.Versioning;
 using Klakr.App.Input;
+using Klakr.App.Platform.Windows;
 using Klakr.App.Platform.Windows.Nvidia;
 using Klakr.Core;
 using Klakr.Core.Engine;
@@ -57,13 +59,17 @@ public sealed class AppHost : IDisposable
         if (OperatingSystem.IsWindows() && DisplayController.TryInitialize())
         {
             IsNvidiaAvailable = true;
-            MonitorNames = DisplayController.MonitorNames;
+            MonitorIds = DisplayController.MonitorIds;
+            MonitorChoices = BuildMonitorChoices();
+            MigrateDisplayPresetKeys();
+            ProbeGammaSupport();
             if (Settings.DisplayPresetActive)
                 ApplyAllDisplayPresets();
         }
         else
         {
-            MonitorNames = [];
+            MonitorIds = [];
+            MonitorChoices = [];
         }
 
         EnsureAtLeastOneProfile();
@@ -111,8 +117,95 @@ public sealed class AppHost : IDisposable
     /// <summary>True when NVAPI is loaded and the Display tab should be available.</summary>
     public bool IsNvidiaAvailable { get; }
 
-    /// <summary>NVIDIA-attached monitor device names (empty when NVAPI is unavailable).</summary>
-    public IReadOnlyList<string> MonitorNames { get; }
+    /// <summary>Stable ids of NVIDIA-attached monitors (empty when NVAPI is unavailable).</summary>
+    public IReadOnlyList<string> MonitorIds { get; }
+
+    /// <summary>Monitors for the Display tab dropdown - stable id plus the label to show.</summary>
+    public IReadOnlyList<MonitorChoice> MonitorChoices { get; }
+
+    /// <summary>
+    /// Builds the dropdown entries, disambiguating identical models. Two G27QC panels would
+    /// otherwise render as two indistinguishable rows, so repeats get a trailing index.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static List<MonitorChoice> BuildMonitorChoices()
+    {
+        IReadOnlyList<(string Id, string FriendlyName)> raw = DisplayController.MonitorChoices;
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach ((_, string friendly) in raw)
+            seen[friendly] = seen.GetValueOrDefault(friendly) + 1;
+
+        var used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<MonitorChoice> choices = [];
+        foreach ((string id, string friendly) in raw)
+        {
+            string label = friendly;
+            if (seen[friendly] > 1)
+            {
+                int n = used.GetValueOrDefault(friendly) + 1;
+                used[friendly] = n;
+                label = $"{friendly} ({n})";
+            }
+            choices.Add(new MonitorChoice(id, label));
+        }
+        return choices;
+    }
+
+    /// <summary>
+    /// Moves presets saved under the old GDI-name keys onto stable ids, and drops the ones that
+    /// no longer match anything.
+    /// </summary>
+    /// <remarks>
+    /// GDI names renumber whenever the display driver or monitor set changes, so the old scheme
+    /// both orphaned live monitors' presets and accumulated dead entries the user had to clean
+    /// out of settings.json by hand. Legacy keys that map to a connected monitor are rewritten;
+    /// legacy keys that map to nothing are unrecoverable and are removed. Stable-id keys are
+    /// always kept, even when that monitor is currently unplugged - that is the whole point.
+    /// </remarks>
+    [SupportedOSPlatform("windows")]
+    private void MigrateDisplayPresetKeys()
+    {
+        if (Settings.DisplayPresets.Count == 0 && Settings.LastDisplayName is null)
+            return;
+
+        var byGdiName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (MonitorIdentity.MonitorInfo info in MonitorIdentity.Enumerate())
+            byGdiName[info.GdiName] = info.StableId;
+
+        var migrated = new Dictionary<string, DisplayPreset>(StringComparer.Ordinal);
+        int rewritten = 0;
+        int dropped = 0;
+
+        foreach ((string key, DisplayPreset preset) in Settings.DisplayPresets)
+        {
+            if (!MonitorIdentity.IsLegacyGdiKey(key))
+            {
+                migrated[key] = preset;
+                continue;
+            }
+
+            if (byGdiName.TryGetValue(key, out string? stableId))
+            {
+                // Never let a legacy key clobber a preset already saved under the stable id.
+                if (migrated.TryAdd(stableId, preset))
+                    rewritten++;
+            }
+            else
+            {
+                dropped++;
+            }
+        }
+
+        string? lastDisplay = Settings.LastDisplayName;
+        if (lastDisplay is not null && MonitorIdentity.IsLegacyGdiKey(lastDisplay))
+            lastDisplay = byGdiName.GetValueOrDefault(lastDisplay);
+
+        if (rewritten == 0 && dropped == 0 && lastDisplay == Settings.LastDisplayName)
+            return;
+
+        UpdateSettings(Settings with { DisplayPresets = migrated, LastDisplayName = lastDisplay });
+        DiagLog.DisplayPresetKeysMigrated(rewritten, dropped);
+    }
 
     /// <summary>Tracks the latest GitHub release and backs the config window's update banner.</summary>
     public UpdateService Updates => _updates;
@@ -175,14 +268,81 @@ public sealed class AppHost : IDisposable
         _input.ReleaseKey(key);
     }
 
+    /// <summary>
+    /// Monitors whose GDI gamma LUT is writable. A monitor missing from this set still supports
+    /// Digital Vibrance and Hue (NVAPI), but Brightness / Contrast / Gamma cannot do anything.
+    /// </summary>
+    public IReadOnlySet<string> GammaCapableMonitors { get; private set; } = new HashSet<string>();
+
+    /// <summary>True if the given monitor accepts Brightness / Contrast / Gamma changes.</summary>
+    public bool SupportsGamma(string? monitorName)
+        => monitorName is not null && GammaCapableMonitors.Contains(monitorName);
+
+    /// <summary>
+    /// Re-probes one monitor's gamma LUT and updates <see cref="GammaCapableMonitors"/>. The LUT
+    /// can appear or disappear while the app is running - it is reset by display events, and a
+    /// driver can start or stop honoring it - so the startup probe alone goes stale. Returns
+    /// true if the capability changed.
+    /// </summary>
+    public bool RefreshGammaSupport(string? monitorName)
+    {
+        if (monitorName is null || !IsNvidiaAvailable || !OperatingSystem.IsWindows())
+            return false;
+
+        bool nowSupported = DisplayController.IsGammaSupported(monitorName);
+        if (nowSupported == GammaCapableMonitors.Contains(monitorName))
+            return false;
+
+        var updated = new HashSet<string>(GammaCapableMonitors, StringComparer.Ordinal);
+        if (nowSupported)
+        {
+            updated.Add(monitorName);
+            DiagLog.DisplayGammaAvailable(monitorName);
+        }
+        else
+        {
+            updated.Remove(monitorName);
+            DiagLog.DisplayGammaUnavailable(monitorName);
+        }
+        GammaCapableMonitors = updated;
+        return true;
+    }
+
+    /// <summary>
+    /// Probes each monitor's gamma LUT once at startup and records the answer in the log. Driver
+    /// reinstalls, HDR and Windows' automatic color management can all take the LUT away, in
+    /// which case the sliders would otherwise fail silently.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private void ProbeGammaSupport()
+    {
+        var capable = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string name in MonitorIds)
+        {
+            if (DisplayController.IsGammaSupported(name))
+            {
+                capable.Add(name);
+                DiagLog.DisplayGammaAvailable(name);
+            }
+            else
+            {
+                DiagLog.DisplayGammaUnavailable(name);
+            }
+        }
+        GammaCapableMonitors = capable;
+    }
+
+    /// <summary>
+    /// Last failure reason logged per monitor, so a slider drag emits one warning rather than one
+    /// per mouse-move. Reset to null as soon as that monitor applies cleanly again.
+    /// </summary>
+    private readonly Dictionary<string, string?> _lastDisplayFailure = new(StringComparer.Ordinal);
+
     /// <summary>Applies a preset to one monitor (used for live preview as sliders move).</summary>
     public void ApplyToMonitor(string monitorName, DisplayPreset preset)
     {
         if (IsNvidiaAvailable && OperatingSystem.IsWindows())
-        {
-            DisplayController.ApplyToMonitor(monitorName, preset);
-            DiagLog.DisplayPresetApplied(monitorName, preset);
-        }
+            ApplyAndLog(monitorName, preset);
     }
 
     /// <summary>Applies each saved preset to its monitor; called when the toggle goes ON.</summary>
@@ -191,9 +351,26 @@ public sealed class AppHost : IDisposable
         if (!IsNvidiaAvailable || !OperatingSystem.IsWindows())
             return;
         foreach ((string name, DisplayPreset preset) in Settings.DisplayPresets)
+            ApplyAndLog(name, preset);
+    }
+
+    /// <summary>
+    /// Shared apply + log path. Logs the values attempted, then - only when the reason changes -
+    /// why the apply did not fully land.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private void ApplyAndLog(string monitorName, DisplayPreset preset)
+    {
+        DisplayApplyResult result = DisplayController.ApplyToMonitor(monitorName, preset);
+        DiagLog.DisplayPresetApplied(monitorName, preset);
+
+        string? reason = result.FailureSummary();
+        _lastDisplayFailure.TryGetValue(monitorName, out string? previous);
+        if (reason != previous)
         {
-            DisplayController.ApplyToMonitor(name, preset);
-            DiagLog.DisplayPresetApplied(name, preset);
+            if (reason is not null)
+                DiagLog.DisplayPresetPartiallyApplied(monitorName, reason);
+            _lastDisplayFailure[monitorName] = reason;
         }
     }
 

@@ -19,7 +19,7 @@ public sealed class SequenceEngine
     private CancellationTokenSource? _cts;
 
     // Bumped on every start. A run only owns the Idle transition if its generation is still
-    // current; this stops a slow-cancelling old run from clobbering a freshly-started new one.
+    // current; this stops a slow-canceling old run from clobbering a freshly-started new one.
     private int _generation;
 
     public SequenceEngine(IInputSimulator simulator, KeyState keyState, Func<Random>? randomFactory = null)

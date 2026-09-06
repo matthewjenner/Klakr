@@ -22,7 +22,7 @@ public static class ProfilePaths
             return Path.Combine(appData, "Klakr");
         }
 
-        // macOS and Linux: honour XDG_CONFIG_HOME, falling back to ~/.config.
+        // macOS and Linux: honor XDG_CONFIG_HOME, falling back to ~/.config.
         string? xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         string configHome = !string.IsNullOrWhiteSpace(xdg)
             ? xdg

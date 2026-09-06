@@ -232,7 +232,7 @@ public partial class App : Application
         _diagnosticsWindow.AttachHost(_host);
         _diagnosticsWindow.Closed += OnDiagnosticsWindowClosed;
         // Independent window (no owner). Config close-to-tray leaves the sidecar visible;
-        // owner-tied windows would minimise with the owner on Windows.
+        // owner-tied windows would minimize with the owner on Windows.
         _diagnosticsWindow.Show();
     }
 

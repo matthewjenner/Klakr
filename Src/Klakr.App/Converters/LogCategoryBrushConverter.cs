@@ -7,7 +7,7 @@ namespace Klakr.App.Converters;
 
 /// <summary>
 /// Maps <see cref="LogCategory"/> to a foreground brush used by the diagnostics sidecar so
-/// each tag colour is distinct at a glance on a dark background. Colours were picked for
+/// each tag color is distinct at a glance on a dark background. Colors were picked for
 /// accessible contrast on the sidecar's near-black background (#101010).
 /// </summary>
 public sealed class LogCategoryBrushConverter : IValueConverter

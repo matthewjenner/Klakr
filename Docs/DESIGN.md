@@ -59,7 +59,7 @@ Each sequence has a default delay applied after every key tap, set at the top of
 
 ### Overlay
 
-- Small dot (default ~16 px) at a configurable on-screen spot - a nine-point anchor (corners, edge-centres, centre) plus a pixel nudge, so it can sit e.g. just left or right of centre. The position persists between runs.
+- Small dot (default ~16 px) at a configurable on-screen spot - a nine-point anchor (corners, edge-centers, center) plus a pixel nudge, so it can sit e.g. just left or right of center. The position persists between runs.
 - Green = sequence running. Red = idle.
 - **Click-through** - never intercepts mouse clicks meant for games or other apps.
 - Always on top of all windows.

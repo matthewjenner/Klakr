@@ -244,8 +244,9 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         });
         // Setting SelectedMonitor triggers OnSelectedMonitorChanged, which loads its preset
         // into the sliders. Both suppress flags keep that from applying or persisting at startup.
-        SelectedMonitor = host.Settings.LastDisplayName
-            ?? host.MonitorNames.FirstOrDefault();
+        SelectedMonitor = host.MonitorIds.Contains(host.Settings.LastDisplayName ?? string.Empty)
+            ? host.Settings.LastDisplayName
+            : host.MonitorIds.FirstOrDefault();
         _suppressDisplayApply = false;
         _suppressSettingsPush = false;
 
@@ -275,7 +276,17 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     public bool IsNvidiaAvailable => _host.IsNvidiaAvailable;
 
     /// <summary>Monitors NVIDIA reports, for the Display tab's dropdown.</summary>
-    public IReadOnlyList<string> MonitorNames => _host.MonitorNames;
+    public IReadOnlyList<MonitorChoice> MonitorChoices => _host.MonitorChoices;
+
+    /// <summary>
+    /// The dropdown's bound item. Kept alongside <see cref="SelectedMonitor"/> (the stable id)
+    /// so the ComboBox can bind to an object while everything else works in ids.
+    /// </summary>
+    public MonitorChoice? SelectedMonitorChoice
+    {
+        get => MonitorChoices.FirstOrDefault(c => c.Id == SelectedMonitor);
+        set => SelectedMonitor = value?.Id;
+    }
 
     /// <summary>Window title - includes the running version so it's visible at a glance.</summary>
     public string WindowTitle => $"Klakr v{AppVersion.Display} - Config";
@@ -766,10 +777,31 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     partial void OnSelectedMonitorChanged(string? value)
     {
         LoadDisplayPresetForSelected();
+        // Re-probe rather than trusting the startup snapshot: the LUT can come back (or go
+        // away) while the app runs, and switching monitors is the natural moment to re-check.
+        _host.RefreshGammaSupport(value);
+        OnPropertyChanged(nameof(SelectedMonitorChoice));
+        OnPropertyChanged(nameof(IsGammaSupported));
+        OnPropertyChanged(nameof(GammaUnavailableMessage));
         if (_suppressSettingsPush)
             return;
         _host.UpdateSettings(_host.Settings with { LastDisplayName = value });
     }
+
+    /// <summary>
+    /// False when the selected monitor has no writable gamma LUT, which makes Brightness,
+    /// Contrast and Gamma no-ops. Digital Vibrance and Hue go through NVAPI and still work.
+    /// </summary>
+    public bool IsGammaSupported => _host.SupportsGamma(SelectedMonitor);
+
+    /// <summary>Explains why Brightness / Contrast / Gamma are greyed out. Empty when they work.</summary>
+    public string GammaUnavailableMessage => IsGammaSupported
+        ? string.Empty
+        : "Brightness, Contrast and Gamma are unavailable: Windows reports no writable gamma table "
+          + "for this display, so Klakr cannot change them. NVIDIA Control Panel > Adjust desktop "
+          + "color settings can still set them - it reaches the driver through a private path that "
+          + "is not available to other applications - so use it for these three until the driver "
+          + "exposes the gamma table again. Digital Vibrance and Hue are unaffected.";
 
     partial void OnDisplayBrightnessChanged(int value) => ApplyLiveSliders();
 
@@ -868,7 +900,7 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            SendStatus = "Cancelled.";
+            SendStatus = "Canceled.";
         }
         finally
         {
@@ -906,7 +938,7 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            SendStatus = "Cancelled.";
+            SendStatus = "Canceled.";
         }
         finally
         {

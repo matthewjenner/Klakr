@@ -4,7 +4,7 @@ using Klakr.App.Services;
 namespace Klakr.App.Services;
 
 /// <summary>
-/// Centralised diagnostic logging with a strongly-typed emit surface. Every log site is a
+/// Centralized diagnostic logging with a strongly-typed emit surface. Every log site is a
 /// method call on this class; there are no free-form log strings anywhere else in the app.
 /// Adding a new event = adding a method here.
 /// </summary>
@@ -162,7 +162,7 @@ public static class DiagLog
         => Emit(LogCategory.KeepAwake, "Timed-on deadline reached; deactivating");
 
     public static void KeepAwakeTimedOnCleared()
-        => Emit(LogCategory.KeepAwake, "Timed-on cancelled by user");
+        => Emit(LogCategory.KeepAwake, "Timed-on canceled by user");
 
     public static void KeepAwakeActiveHoursChanged(int mask)
         => Emit(LogCategory.KeepAwake, mask == 0
@@ -176,6 +176,27 @@ public static class DiagLog
     public static void DisplayPresetApplied(string monitor, DisplayPreset p)
         => Emit(LogCategory.Display,
             $"Applied to {monitor}: B{p.Brightness} C{p.Contrast} G{p.Gamma:F2} DV{p.DigitalVibrance} H{p.Hue}");
+
+    /// <summary>
+    /// Logged when an apply only partially landed. Deduplicated by the caller so dragging a slider
+    /// does not emit one of these per pixel.
+    /// </summary>
+    public static void DisplayPresetPartiallyApplied(string monitor, string reason)
+        => Emit(LogCategory.Display, $"NOT fully applied to {monitor} - {reason}");
+
+    public static void DisplayGammaUnavailable(string monitor)
+        => Emit(LogCategory.Display,
+            $"{monitor}: gamma LUT not readable via GDI - "
+            + "Brightness/Contrast/Gamma disabled. NVIDIA Control Panel can still set them via "
+            + "its own driver path, which is not exposed to other applications.");
+
+    public static void DisplayGammaAvailable(string monitor)
+        => Emit(LogCategory.Display, $"{monitor}: gamma LUT writable");
+
+    public static void DisplayPresetKeysMigrated(int rewritten, int dropped)
+        => Emit(LogCategory.Display,
+            $"Display preset keys migrated to stable monitor ids: {rewritten} moved, "
+            + $"{dropped} stale entr{(dropped == 1 ? "y" : "ies")} removed");
 
     public static void DisplayPresetsRestored(int monitorCount)
         => Emit(LogCategory.Display, $"Restored {monitorCount} monitor(s) to NVIDIA defaults");

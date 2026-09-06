@@ -1,6 +1,6 @@
 namespace Klakr.App;
 
-/// <summary>Command-line flags Klakr recognises at launch.</summary>
+/// <summary>Command-line flags Klakr recognizes at launch.</summary>
 public static class AppArgs
 {
     /// <summary>

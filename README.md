@@ -161,7 +161,7 @@ GitHub release for `vX.Y.Z` already exists it exits clean without doing anything
 - **Code change only, no bump?** Push freely. CI sees the existing release and no-ops.
   Bump and push again when you're ready to ship.
 - **Forgot to commit the bump?** `git status` will show `Directory.Build.props` modified -
-  catch it before push. (If you push anyway and realise after, just bump and push - no harm.)
+  catch it before push. (If you push anyway and realize after, just bump and push - no harm.)
 - **Bumped twice between releases?** Fine. CI uses whatever the current value is. There's
   no version-skipping problem; gaps in release numbers are allowed.
 

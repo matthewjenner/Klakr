@@ -10,7 +10,7 @@ namespace Klakr.App.Platform.Windows;
 /// <remarks>
 /// <c>ES_CONTINUOUS</c> is sticky per-thread: the flags persist until the same thread calls
 /// again with a different mask. <see cref="Clear"/> resets to just <c>ES_CONTINUOUS</c> so
-/// Windows resumes normal sleep behaviour.
+/// Windows resumes normal sleep behavior.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal static partial class StayAwake
@@ -30,7 +30,7 @@ internal static partial class StayAwake
     public static void KeepSystemOn()
         => SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
 
-    /// <summary>Resumes normal Windows sleep behaviour.</summary>
+    /// <summary>Resumes normal Windows sleep behavior.</summary>
     public static void Clear()
         => SetThreadExecutionState(ES_CONTINUOUS);
 }

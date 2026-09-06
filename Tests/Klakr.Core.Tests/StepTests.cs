@@ -26,7 +26,7 @@ public sealed class StepTests
     }
 
     [Fact]
-    public async Task KeyTap_releases_the_key_even_when_cancelled_mid_hold()
+    public async Task KeyTap_releases_the_key_even_when_canceled_mid_hold()
     {
         var (ctx, sim) = NewContext();
         using var cts = new CancellationTokenSource();
@@ -51,7 +51,7 @@ public sealed class StepTests
     }
 
     [Fact]
-    public async Task Delay_throws_when_cancelled_mid_wait()
+    public async Task Delay_throws_when_canceled_mid_wait()
     {
         var (ctx, _) = NewContext();
         using var cts = new CancellationTokenSource();
@@ -97,7 +97,7 @@ public sealed class StepTests
     }
 
     [Fact]
-    public async Task Infinite_loop_runs_until_cancelled()
+    public async Task Infinite_loop_runs_until_canceled()
     {
         var (ctx, sim) = NewContext();
         using var cts = new CancellationTokenSource();

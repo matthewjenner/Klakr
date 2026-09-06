@@ -17,14 +17,19 @@ public sealed record AppSettings
     /// <summary>Vertical nudge from the anchor, in DIPs (positive = down).</summary>
     public int OverlayOffsetY { get; init; }
 
-    /// <summary>Saved color preset per monitor (keyed by the monitor's device name).</summary>
+    /// <summary>
+    /// Saved color preset per monitor, keyed by the monitor's stable id (EDID hardware id plus
+    /// display UID, e.g. <c>GBT2716#UID4353</c>) rather than its GDI device name, which
+    /// renumbers on driver and monitor changes. AppHost migrates legacy GDI-named keys on load
+    /// and drops ones that no longer resolve.
+    /// </summary>
     public IReadOnlyDictionary<string, DisplayPreset> DisplayPresets { get; init; }
         = new Dictionary<string, DisplayPreset>();
 
     /// <summary>Whether the display-preset toggle is currently "on" (saved values applied).</summary>
     public bool DisplayPresetActive { get; init; }
 
-    /// <summary>The monitor selected in the Display tab dropdown last time.</summary>
+    /// <summary>Stable id of the monitor selected in the Display tab dropdown last time.</summary>
     public string? LastDisplayName { get; init; }
 
     /// <summary>

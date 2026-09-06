@@ -117,7 +117,7 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   verified the output - they expected the cascade, which is the standard priority-rotation feel.
   Both give the same per-key frequencies, just a different order.)
 - **`Profile.DefaultKeyDelay` defaults to zero** - so pre-pivot profiles (which space steps with
-  explicit `DelayStep`s) keep their exact behaviour. The editor's "New profile" sets a real
+  explicit `DelayStep`s) keep their exact behavior. The editor's "New profile" sets a real
   default (90-140 ms); `KeyTapStep.DelayAfter` is null unless the user sets a per-key override.
 - **Multi-armed profiles, single engine** - every enabled profile listens for its hotkey, but
   only one sequence runs at a time (concurrent key synthesis would collide). Pressing another
@@ -131,7 +131,7 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   globals (configurable panic key, overlay hide toggle). `AppHost.UpdateSettings` persists and
   raises `SettingsChanged`; the overlay repositions live.
 - **Overlay placement = 9-point anchor + per-axis DIP nudge** - covers the four corners, the
-  edge-centres, dead centre, and (via the nudge) "just left/right of centre". Editor changes
+  edge-centers, dead center, and (via the nudge) "just left/right of center". Editor changes
   apply and save live. Replaced the old corners-only `OverlayCorner`.
 - **Plain ASCII punctuation everywhere** - no em-dashes, en-dashes or unicode ellipsis in UI
   text, code, comments or docs. The user dislikes AI-artifact punctuation; keep it ASCII.
@@ -160,7 +160,7 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   was deleted (System.Text.Json serializes the plain `{ "key": ... }` struct and harmlessly
   ignores the legacy `modifiers` array in old profiles).
 - **Close-to-tray** - the config window's close button hides it (`ShutdownMode.OnExplicitShutdown`,
-  `Closing` cancelled + `Hide()`); the app quits only via the tray menu's Quit. The overlay has
+  `Closing` canceled + `Hide()`); the app quits only via the tray menu's Quit. The overlay has
   no close affordance, so the tray is the single quit path.
 - **Panic key is fixed to `Pause`** - not configurable in v1 (there is no app-level settings
   store yet; per-profile JSON is the wrong home for a global key). Listed under Remaining polish.
@@ -226,7 +226,7 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   timer. Caffeine's naive single-timer model can go up to 2x threshold in the worst case.
 - **STES is re-asserted every tick.** SetThreadExecutionState is per-thread; the timer
   runs on a thread-pool worker which can change. Re-asserting on every tick makes the
-  behaviour thread-agnostic. Cheap - just a syscall.
+  behavior thread-agnostic. Cheap - just a syscall.
 - **Timed-on / master-toggle interaction.** Manually toggling the master always clears
   any pending timed-on deadline (manual action beats a countdown). Timed-on sets both
   `KeepAwakeActive=true` and `KeepAwakeUntilUtc=now+N`. Poll loop clears both when the

@@ -24,7 +24,7 @@ public sealed record Profile
 
     /// <summary>
     /// Delay applied after each key tap that does not set its own. Defaults to no wait so older
-    /// profiles (which space steps with explicit <c>DelayStep</c>s) keep their behaviour.
+    /// profiles (which space steps with explicit <c>DelayStep</c>s) keep their behavior.
     /// </summary>
     public DelayRange DefaultKeyDelay { get; init; } = DelayRange.Zero;
 }

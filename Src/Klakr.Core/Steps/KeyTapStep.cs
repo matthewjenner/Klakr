@@ -36,7 +36,7 @@ public sealed record KeyTapStep : IStep
         }
         finally
         {
-            // Always release, even if cancelled mid-hold, so no synthetic key is left stuck down.
+            // Always release, even if canceled mid-hold, so no synthetic key is left stuck down.
             // This is cleanup, not catching - the OperationCanceledException still propagates.
             ctx.Simulator.ReleaseKey(Key);
         }

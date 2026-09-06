@@ -37,8 +37,13 @@ internal static class NvidiaColor
         {
             NVIDIA.Initialize();
             MonitorsBacking.Clear();
+            IReadOnlyList<MonitorIdentity.MonitorInfo> identities = MonitorIdentity.Enumerate();
             foreach (Display display in Display.GetDisplays())
-                MonitorsBacking.Add(new NvidiaMonitor(display));
+            {
+                MonitorIdentity.MonitorInfo? identity = identities
+                    .FirstOrDefault(m => m.GdiName == display.Name);
+                MonitorsBacking.Add(new NvidiaMonitor(display, identity));
+            }
             IsAvailable = true;
         }
         catch

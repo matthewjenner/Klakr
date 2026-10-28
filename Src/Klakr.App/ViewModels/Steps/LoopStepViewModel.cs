@@ -15,13 +15,22 @@ public sealed partial class LoopStepViewModel : StepViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBurst))]
+    [NotifyPropertyChangedFor(nameof(InterleaveHint))]
     private SequenceType _ordering = SequenceType.Sequential;
 
     [ObservableProperty]
     private int _burstCount = 1;
 
+    /// <summary>0 = off; otherwise the pinned child runs in every Nth slot.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InterleaveHint))]
+    private int _interleavePeriod;
+
     public LoopStepViewModel(IEnumerable<IStep>? children = null)
-        => Body = new StepListViewModel("Loop body", children);
+    {
+        Body = new StepListViewModel("Loop body", children);
+        Body.Changed += RaiseChanged;
+    }
 
     public StepListViewModel Body { get; }
 
@@ -32,11 +41,17 @@ public sealed partial class LoopStepViewModel : StepViewModel
 
     public IReadOnlyList<SequenceType> AllSequenceTypes => SequenceTypeChoices.All;
 
+    public IReadOnlyList<int> AllInterleavePeriods => InterleaveChoices.All;
+
+    /// <summary>Which body step the interleave pins, shown beside the picker.</summary>
+    public string InterleaveHint => InterleaveChoices.PinnedHint(InterleavePeriod, Ordering);
+
     public override IStep ToStep() => new LoopStep
     {
         Iterations = LoopForever ? null : Math.Max(1, Iterations),
         Ordering = Ordering,
         BurstCount = Math.Max(1, BurstCount),
+        InterleavePeriod = InterleavePeriod,
         Children = Body.ToSteps(),
     };
 
@@ -46,5 +61,6 @@ public sealed partial class LoopStepViewModel : StepViewModel
         Iterations = step.Iterations ?? 3,
         Ordering = step.Ordering,
         BurstCount = step.BurstCount > 0 ? step.BurstCount : 1,
+        InterleavePeriod = step.InterleavePeriod >= 2 ? step.InterleavePeriod : 0,
     };
 }

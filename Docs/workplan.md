@@ -7,11 +7,25 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
 
 ## Current state
 
-- **Phase:** all phases (0-5) complete - **v1 feature-complete.** Code-review pass done;
-  awaiting full manual testing.
-- **Last updated:** 2026-06-08
-- **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (40/40 passing).
-- **Latest (v1.1.1):** **Diagnostics sidecar log** shipped, plus config-window position
+- **Phase:** all phases (0-5) complete; post-v1 usability work driven by daily use.
+- **Last updated:** 2026-10-28
+- **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (49/49 passing).
+- **Latest (v1.2.0):** **Sequence-tab UX pass + interleave.** Built and unit-tested; awaiting
+  the user's manual check in the installed build.
+  - Profile list + New / Duplicate / Delete moved from the always-visible sidebar into the
+    Sequence tab, with the overlay settings under it. The bottom bar is now just Engine status
+    plus the Keep Awake / Display preset toggles, full width.
+  - **Autosave** replaces the Save button (400 ms debounce; Enable / Disable and hotkey
+    capture save immediately). Enabled is an Enable / Disable button named for the action.
+  - **Overlay follows the profiles**: shown only while the setting is on AND a profile is
+    armed with a hotkey (or a sequence is running). Removes the user's second click when
+    switching between a game that uses a sequence and one that doesn't.
+  - **Interleave** (`LoopStep.InterleavePeriod`) on the root and on nested loops.
+- **v1.1.2 - v1.1.7** (not logged here at the time): Keep Awake UX pass (hour-grid active
+  hours, timed-activation checkbox), color-coded log categories, sidecar open-state persisted
+  across launches, single-instance guard + activation pipe, display presets keyed by stable
+  monitor id with gamma-ramp probing, US-spelling convention test.
+- **Previously (v1.1.1):** **Diagnostics sidecar log** shipped, plus config-window position
   persistence and a non-destructive settings.json schema migration on startup.
   - New `Services/DiagLog.cs` - strongly-typed emit surface (one method per event,
     formatting lives only there), zero-cost when disabled (single bool check), ring buffer
@@ -100,8 +114,8 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   `ShutdownMode.OnMainWindowClose` so closing the config window still quits the whole app.
 - **Config window uses reflection bindings** (`x:CompileBindings="False"`) - the recursive step
   `DataTemplate`s are far less error-prone without compiled bindings; the overlay/Core keep them.
-- **Apply-on-save** - sequence edits reach the engine only when the profile is saved (resolves
-  the open question below). The "Test" button toggles whatever was last saved.
+- ~~**Apply-on-save**~~ - superseded in v1.2.0 by autosave (below). The "Test" button runs
+  the profile as currently shown in the editor.
 - **Editor root is always an infinite `LoopStep`** - the editor edits its children; a loaded
   profile whose root is some other step gets wrapped as a single child.
 - **Step edit fields are always visible** (not click-to-reveal as DESIGN.md sketched) - simpler
@@ -256,6 +270,27 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   only if its top-left is inside a currently-connected screen's WorkingArea. Handles the
   unplugged-monitor case cleanly - if the saved position no longer lands on any screen,
   we skip and let Avalonia default (which uses the current-monitor-of-launch heuristic).
+- **Autosave, no Save button (v1.2.0).** The user asked for it: edits aren't planned as a
+  transaction, so every change should just persist. Debounced 400 ms so typing doesn't write
+  per keystroke; flushed before a profile switch, on close-to-tray and on quit. Renames are the
+  one hazard - typing "Default 2" passes through "Default" - so a rename to a blank or taken
+  name is held back with a warning and the edit saves under the old name instead.
+- **Saving no longer stops the engine.** `OnProfilesChanged` used to `Engine.Stop()` on every
+  save; with autosave that would kill a run on every keystroke. It now stops only when the save
+  takes the running profile out of the armed set (disable / delete / rename). Edits to a running
+  profile apply on its next start - the root loop is infinite, so a live swap would mean a
+  restart, and that was not wanted mid-game.
+- **New and duplicated profiles start disabled.** A new profile has no hotkey and a duplicate
+  shares its source's, and either would otherwise keep the overlay up for nothing.
+- **Overlay follows the armed set.** Visible = `OverlayVisible` setting AND (an armed profile
+  with a bound hotkey OR the engine running). The setting is never flipped automatically - the
+  user did not want the overlay forced on, only the manual on/off step removed.
+- **Interleave semantics** (user-specified, 2026-10-28). Pinned child = top, or bottom for
+  ReversePriority; removed from the base pattern; runs before every `period - 1` base slots.
+  Burst counts a whole group as one slot (the user's example: `1 222 1 333 1 444`). The rhythm
+  carries across passes (a per-pass reset could double-fire the pin at the seam). The user's
+  first example for ReversePriority was written as `1234, 234, 34, 4`; asked and confirmed to
+  keep the existing `4, 43, 432, 4321` order. Off is stored as 0, so older profiles are unchanged.
 - **Settings.json migration is idempotent and non-destructive.** Load-and-immediately-
   save on startup. STJ preserves every existing value on read (missing fields use record
   defaults); every property on `AppSettings` is written on save. The migration path only
@@ -406,7 +441,8 @@ sequence-wide default delay after each key, overridable per key.
 
 ## Open questions (from DESIGN.md / TECHARCH.md - decide as encountered)
 
-- ~~Live edits vs apply-on-save for sequence changes mid-session.~~ - **Resolved: apply-on-save.**
+- ~~Live edits vs apply-on-save for sequence changes mid-session.~~ - **Resolved: autosave (v1.2.0);
+  a running profile picks edits up on its next start.**
 - ~~Tray icon in v1 or deferred.~~ - **Resolved: built** (close-to-tray + Show/Quit menu).
 - ~~Independent panic-stop keybind in v1 or deferred.~~ - **Resolved: built** (fixed `Pause` key).
 - ~~Profiles + hotkeys~~ - **Resolved (2026-05-17): went with multi-armed profiles** (Option 2).

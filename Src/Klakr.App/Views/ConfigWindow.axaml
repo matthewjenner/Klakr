@@ -14,12 +14,16 @@
         <conv:IntTextConverter x:Key="IntText" />
         <conv:KeyDisplayConverter x:Key="KeyDisplay" />
         <conv:KeepAwakeModeConverter x:Key="KeepAwakeModeDisplay" />
+        <conv:InterleaveConverter x:Key="InterleaveDisplay" />
         <!-- Key pickers show friendly names: the digit row as 0-9, not D0-D9. -->
         <DataTemplate x:Key="KeyItemTemplate">
             <TextBlock Text="{Binding Converter={StaticResource KeyDisplay}}" />
         </DataTemplate>
         <DataTemplate x:Key="KeepAwakeModeItemTemplate">
             <TextBlock Text="{Binding Converter={StaticResource KeepAwakeModeDisplay}}" />
+        </DataTemplate>
+        <DataTemplate x:Key="InterleaveItemTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource InterleaveDisplay}}" />
         </DataTemplate>
     </Window.Resources>
 
@@ -149,6 +153,13 @@
                         <TextBox Classes="num" Text="{Binding BurstCount, Converter={StaticResource IntText}}"
                                  IsEnabled="{Binding IsBurst}" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Interleave:" VerticalAlignment="Center" />
+                        <ComboBox Width="130" ItemsSource="{Binding AllInterleavePeriods}"
+                                  SelectedItem="{Binding InterleavePeriod}"
+                                  ItemTemplate="{StaticResource InterleaveItemTemplate}" />
+                        <TextBlock Text="{Binding InterleaveHint}" Foreground="Gray" VerticalAlignment="Center" />
+                    </StackPanel>
                     <Border Classes="branch">
                         <ContentControl Content="{Binding Body}" />
                     </Border>
@@ -213,75 +224,110 @@
           <TextBlock Text="{Binding PlatformNotice}" Foreground="Orange" TextWrapping="Wrap" />
       </Border>
 
-      <Grid ColumnDefinitions="240,*" Margin="10">
+      <!-- Status bar (always visible across all tabs): engine state at a glance plus the
+           quick toggles. Profile actions live in the Sequence tab. -->
+      <Border DockPanel.Dock="Bottom" Background="#18808080" CornerRadius="4"
+              Padding="8" Margin="10,0,10,10">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Engine:" VerticalAlignment="Center" Foreground="Gray" />
+                  <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="Bold" />
+              </StackPanel>
+              <ToggleButton Grid.Column="1" Content="Keep Awake"
+                            IsChecked="{Binding KeepAwakeActive}"
+                            Margin="0,0,6,0"
+                            ToolTip.Tip="Prevent sleep and/or fool activity-tracking apps like Teams / Slack." />
+              <ToggleButton Grid.Column="2" Content="Display preset"
+                            IsChecked="{Binding DisplayPresetActive}"
+                            IsVisible="{Binding IsNvidiaAvailable}"
+                            ToolTip.Tip="On: apply each monitor's saved preset. Off: restore NVIDIA defaults." />
+          </Grid>
+      </Border>
 
-        <!-- Left: profile list -->
-        <Border Grid.Column="0" Background="#18808080" CornerRadius="4" Padding="8" Margin="0,0,8,0">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Profiles" FontSize="16" FontWeight="Bold"
-                           Margin="0,0,0,8" />
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
-                    <Button Content="New" Command="{Binding NewProfileCommand}" />
-                    <Button Content="Duplicate" Command="{Binding DuplicateProfileCommand}" />
-                    <Button Content="Delete" Command="{Binding DeleteProfileCommand}" />
-                </StackPanel>
-                <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="8"
-                                        ToolTip.Tip="Green = enabled (listens for its hotkey); grey = disabled">
-                                <Ellipse Width="10" Height="10" VerticalAlignment="Center"
-                                         Fill="{Binding StatusBrush}" />
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
-
-        <!-- Right: tabs + always-visible action bar -->
-        <DockPanel Grid.Column="1">
-
-            <!-- Action bar (always visible across all tabs) -->
-            <Border DockPanel.Dock="Bottom" Background="#18808080" CornerRadius="4"
-                    Padding="8" Margin="0,8,0,0">
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-                        <Button Content="Save profile" Command="{Binding SaveCommand}" />
-                        <Button Content="Test (start / stop)" Command="{Binding ToggleEngineCommand}" />
-                        <TextBlock Text="Engine:" VerticalAlignment="Center" Foreground="Gray" />
-                        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="Bold" />
-                    </StackPanel>
-                    <ToggleButton Grid.Column="1" Content="Keep Awake"
-                                  IsChecked="{Binding KeepAwakeActive}"
-                                  Margin="0,0,6,0"
-                                  ToolTip.Tip="Prevent sleep and/or fool activity-tracking apps like Teams / Slack." />
-                    <ToggleButton Grid.Column="2" Content="Display preset"
-                                  IsChecked="{Binding DisplayPresetActive}"
-                                  IsVisible="{Binding IsNvidiaAvailable}"
-                                  ToolTip.Tip="On: apply each monitor's saved preset. Off: restore NVIDIA defaults." />
-                </Grid>
-            </Border>
-
-            <!-- Tabs -->
-            <TabControl SelectedIndex="0">
+      <!-- Tabs -->
+      <TabControl SelectedIndex="0" Margin="10,0,10,8">
 
                 <TabItem Header="Sequence">
-                    <DockPanel>
+                  <Grid ColumnDefinitions="250,*" Margin="0,8,0,0">
+
+                    <!-- Left: profile list, its actions, and the overlay (which only serves profiles) -->
+                    <Border Grid.Column="0" Background="#18808080" CornerRadius="4" Padding="8" Margin="0,0,8,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Profiles" FontSize="16" FontWeight="Bold"
+                                       Margin="0,0,0,8" />
+
+                            <!-- Overlay: saves live on any change. Shown only while a profile is enabled. -->
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,14,0,0">
+                                <TextBlock Text="Overlay" FontWeight="Bold" />
+                                <CheckBox Content="Show status dot"
+                                          IsChecked="{Binding OverlayVisible}"
+                                          ToolTip.Tip="Green while a sequence runs, red while idle. Appears only while at least one profile is enabled, so enabling or disabling profiles is all it takes." />
+                                <StackPanel Spacing="6" IsEnabled="{Binding OverlayVisible}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Anchor:" VerticalAlignment="Center" Width="50" />
+                                        <ComboBox Width="160" ItemsSource="{Binding AllOverlayAnchors}"
+                                                  SelectedItem="{Binding OverlayAnchor}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                ToolTip.Tip="Pixel nudge from the anchor: X+ right, Y+ down">
+                                        <TextBlock Text="Nudge:" VerticalAlignment="Center" Width="50" />
+                                        <TextBlock Text="X" VerticalAlignment="Center" />
+                                        <TextBox Classes="num" Width="56"
+                                                 Text="{Binding OverlayOffsetX, Converter={StaticResource IntText}}" />
+                                        <TextBlock Text="Y" VerticalAlignment="Center" />
+                                        <TextBox Classes="num" Width="56"
+                                                 Text="{Binding OverlayOffsetY, Converter={StaticResource IntText}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
+                                           Text="Appears only while a profile is enabled." />
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                                <Button Content="New" Command="{Binding NewProfileCommand}" />
+                                <Button Content="Duplicate" Command="{Binding DuplicateProfileCommand}" />
+                                <Button Content="Delete" Command="{Binding DeleteProfileCommand}" />
+                            </StackPanel>
+
+                            <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                                    ToolTip.Tip="Green = enabled (listens for its hotkey); gray = disabled">
+                                            <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                                                     Fill="{Binding StatusBrush}" />
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Right: the selected profile. Every change saves automatically. -->
+                    <DockPanel Grid.Column="1">
                         <!-- Profile metadata -->
-                        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,8,0,8">
+                        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Profile name:" VerticalAlignment="Center" Width="90" />
                                 <TextBox Width="220" Text="{Binding ProfileName}" />
-                                <CheckBox Content="Enabled (listens for its hotkey)" VerticalAlignment="Center"
-                                          IsChecked="{Binding ProfileEnabled}" />
+                                <Button Content="{Binding EnableButtonLabel}"
+                                        Command="{Binding ToggleProfileEnabledCommand}"
+                                        Classes.accent="{Binding !ProfileEnabled}"
+                                        MinWidth="72" HorizontalContentAlignment="Center"
+                                        ToolTip.Tip="Enabled profiles listen for their hotkey. Takes effect immediately." />
+                                <TextBlock Text="{Binding ProfileStatusText}" Foreground="Gray"
+                                           VerticalAlignment="Center" />
                             </StackPanel>
+                            <TextBlock Text="{Binding NameWarning}" Foreground="Orange" Margin="98,0,0,0"
+                                       IsVisible="{Binding NameWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Hotkey:" VerticalAlignment="Center" Width="90" />
-                                <TextBlock Text="{Binding HotkeyText}" VerticalAlignment="Center" MinWidth="160"
+                                <TextBlock Text="{Binding HotkeyText}" VerticalAlignment="Center" MinWidth="120"
                                            FontWeight="Bold" />
                                 <Button Content="Set hotkey" Command="{Binding CaptureHotkeyCommand}" />
+                                <Button Content="Test (start / stop)" Command="{Binding ToggleEngineCommand}"
+                                        ToolTip.Tip="Runs this profile now, enabled or not. Click again to stop." />
                                 <TextBlock Text="{Binding HotkeyWarning}" Foreground="Orange"
                                            VerticalAlignment="Center" />
                             </StackPanel>
@@ -297,6 +343,15 @@
                                 <TextBlock Text="to" VerticalAlignment="Center" />
                                 <TextBox Classes="num" Text="{Binding DefaultDelayMaxMs, Converter={StaticResource IntText}}" />
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Interleave:" VerticalAlignment="Center" Width="90" />
+                                <ComboBox Width="150" ItemsSource="{Binding AllInterleavePeriods}"
+                                          SelectedItem="{Binding InterleavePeriod}"
+                                          ItemTemplate="{StaticResource InterleaveItemTemplate}"
+                                          ToolTip.Tip="Takes one step out of the pattern and runs it in every Nth slot; the rest keep their normal order. With Burst, a whole burst group is one slot." />
+                                <TextBlock Text="{Binding InterleaveHint}" Foreground="Gray"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
                         </StackPanel>
 
                         <!-- Sequence editor -->
@@ -306,6 +361,7 @@
                             </ScrollViewer>
                         </HeaderedContentControl>
                     </DockPanel>
+                  </Grid>
                 </TabItem>
 
                 <TabItem Header="Send Key">
@@ -551,33 +607,6 @@
                     <ScrollViewer>
                         <StackPanel Spacing="18" Margin="8,12,8,8" MaxWidth="640" HorizontalAlignment="Left">
 
-                            <!-- Overlay: app-wide, saves live on any change. -->
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Overlay" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="8" Margin="0,6,0,0">
-                                    <CheckBox Content="Show overlay dot on screen"
-                                              IsChecked="{Binding OverlayVisible}" />
-                                    <StackPanel Spacing="8" IsEnabled="{Binding OverlayVisible}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="Anchor:" VerticalAlignment="Center" Width="90" />
-                                            <ComboBox Width="200" ItemsSource="{Binding AllOverlayAnchors}"
-                                                      SelectedItem="{Binding OverlayAnchor}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="Nudge:" VerticalAlignment="Center" Width="90" />
-                                            <TextBlock Text="X" VerticalAlignment="Center" />
-                                            <TextBox Classes="num" Text="{Binding OverlayOffsetX, Converter={StaticResource IntText}}" />
-                                            <TextBlock Text="Y" VerticalAlignment="Center" />
-                                            <TextBox Classes="num" Text="{Binding OverlayOffsetY, Converter={StaticResource IntText}}" />
-                                            <TextBlock Text="px  (X+ right, Y+ down)"
-                                                       Foreground="Gray" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </StackPanel>
-                            </HeaderedContentControl>
-
                             <!-- Startup: writes HKCU Run entry pointing at the current exe with the minimized flag. -->
                             <HeaderedContentControl IsVisible="{Binding IsStartWithWindowsSupported}">
                                 <HeaderedContentControl.Header>
@@ -678,9 +707,6 @@
                     </ScrollViewer>
                 </TabItem>
 
-            </TabControl>
-
-        </DockPanel>
-      </Grid>
+      </TabControl>
     </DockPanel>
 </Window>

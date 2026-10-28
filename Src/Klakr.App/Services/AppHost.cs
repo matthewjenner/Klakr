@@ -227,13 +227,41 @@ public sealed class AppHost : IDisposable
     public void Start() => _input.Start();
 
     /// <summary>
-    /// Stops the engine and rebuilds the armed set from disk. Call after a profile is saved or
-    /// deleted so hotkey changes take effect (apply-on-save).
+    /// True when at least one enabled profile has a bound hotkey - i.e. something can actually be
+    /// triggered. The overlay is only shown while this holds (or a sequence is running).
+    /// </summary>
+    public bool HasUsableArmedProfile
+    {
+        get { lock (_gate) return _armed.Any(p => p.Hotkey.IsBound); }
+    }
+
+    /// <summary>Raised after the armed set is rebuilt - fired on the caller's thread.</summary>
+    public event Action? ArmedProfilesChanged;
+
+    /// <summary>
+    /// Rebuilds the armed set from disk. Call after a profile is saved or deleted so hotkey and
+    /// enabled changes take effect. The editor autosaves on every change, so this does not stop
+    /// a running sequence - unless the save took the running profile out of the armed set
+    /// (disabled, deleted or renamed), which stops it. A Test run of an unarmed profile keeps
+    /// running. Edits to a running profile apply the next time it starts.
     /// </summary>
     public void OnProfilesChanged()
     {
-        Engine.Stop();
+        string? running;
+        lock (_gate)
+            running = Engine.State.Current == RunState.Running ? _running?.Name : null;
+        bool wasArmed = running is not null && IsArmed(running);
+
         ReloadArmedProfiles();
+
+        if (wasArmed && !IsArmed(running!))
+            Engine.Stop();
+    }
+
+    private bool IsArmed(string name)
+    {
+        lock (_gate)
+            return _armed.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal));
     }
 
     /// <summary>Loads a profile into the engine and starts it - used by the editor's Test button.</summary>
@@ -398,8 +426,9 @@ public sealed class AppHost : IDisposable
     }
 
     /// <summary>
-    /// Completes with the next non-modifier key the user presses (plus the modifiers held with
-    /// it). Backs the config window's "Set hotkey" button; that key does not trigger a profile.
+    /// Completes with the next non-modifier key the user presses (modifiers are ignored - hotkey
+    /// matching is modifier-agnostic). Backs the config window's "Set hotkey" button; that key
+    /// does not trigger a profile.
     /// </summary>
     public Task<Hotkey> CaptureNextHotkeyAsync()
     {
@@ -430,6 +459,7 @@ public sealed class AppHost : IDisposable
         lock (_gate)
             _armed = enabled;
         DiagLog.ProfilesReloaded(enabled.Count);
+        ArmedProfilesChanged?.Invoke();
     }
 
     private void OnKeyPressed(object? sender, KeyEventArgs e)

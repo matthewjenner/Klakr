@@ -84,6 +84,17 @@ public static class DiagLog
     public static void ProfileDeleted(string name)
         => Emit(LogCategory.System, $"Profile deleted: '{name}'");
 
+    public static void ProfileEnabledChanged(string name, bool enabled)
+        => Emit(LogCategory.System, $"Profile '{name}' {(enabled ? "enabled" : "disabled")}");
+
+    public static void ProfileRenameBlocked(string from, string to)
+        => Emit(LogCategory.System, $"Rename '{from}' -> '{to}' held back: name is blank or taken");
+
+    public static void OverlayVisibilityChanged(bool shown)
+        => Emit(LogCategory.System, shown
+            ? "Overlay shown (a profile is armed or running)"
+            : "Overlay hidden (setting off, or nothing armed or running)");
+
     public static void AutoStartEnabled(string exePath)
         => Emit(LogCategory.System, $"AutoStart enabled ({exePath})");
 

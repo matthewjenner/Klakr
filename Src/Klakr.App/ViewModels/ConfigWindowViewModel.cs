@@ -17,10 +17,14 @@ namespace Klakr.App.ViewModels;
 
 /// <summary>
 /// Backs the config window: the profile list, the sequence editor, hotkey binding, and the
-/// save / test actions. Edits apply to the running engine only on Save (apply-on-save).
+/// test action. Profile edits autosave (after a short debounce for typing) - there is no Save
+/// button. Enable / Disable and hotkey capture save immediately.
 /// </summary>
 public sealed partial class ConfigWindowViewModel : ObservableObject
 {
+    /// <summary>How long editing must pause before the profile is written to disk.</summary>
+    private static readonly TimeSpan AutosaveDelay = TimeSpan.FromMilliseconds(400);
+
     private readonly AppHost _host;
 
     /// <summary>Exposed so the View can read Settings for window-placement persistence.</summary>
@@ -28,10 +32,12 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     private bool _suppressProfileLoad;
     private bool _suppressSettingsPush;
     private bool _suppressDisplayApply;
+    private bool _suppressAutosave;
+    private DispatcherTimer? _autosaveTimer;
     private Hotkey _hotkey = Hotkey.None;
 
-    // The on-disk name the edited profile was loaded under, or null for an unsaved new profile.
-    // Used by Save to detect a rename and drop the old file.
+    // The on-disk name the edited profile was loaded under. Autosave compares the name field
+    // against it to detect a rename and drop the old file.
     private string? _loadedProfileName;
 
     [ObservableProperty]
@@ -40,7 +46,12 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _profileName = "Default";
 
+    /// <summary>Shown when a typed name is blank or taken, so the rename is being held back.</summary>
     [ObservableProperty]
+    private string _nameWarning = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfileStatusText))]
     private string _hotkeyText = "(unbound)";
 
     [ObservableProperty]
@@ -51,10 +62,16 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBurst))]
+    [NotifyPropertyChangedFor(nameof(InterleaveHint))]
     private SequenceType _ordering = SequenceType.Sequential;
 
     [ObservableProperty]
     private int _burstCount = 3;
+
+    /// <summary>Root loop interleave: 0 = off; otherwise the pinned step runs in every Nth slot.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InterleaveHint))]
+    private int _interleavePeriod;
 
     [ObservableProperty]
     private int _defaultDelayMinMs = 90;
@@ -63,6 +80,8 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     private int _defaultDelayMaxMs = 140;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EnableButtonLabel))]
+    [NotifyPropertyChangedFor(nameof(ProfileStatusText))]
     private bool _profileEnabled = true;
 
     [ObservableProperty]
@@ -250,6 +269,8 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         _suppressDisplayApply = false;
         _suppressSettingsPush = false;
 
+        Sequence.Changed += ScheduleAutosave;
+
         RefreshProfiles();
         if (Profiles.Count > 0)
             SelectedProfile = Profiles[0];
@@ -376,64 +397,197 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
 
     public IReadOnlyList<SequenceType> AllSequenceTypes => SequenceTypeChoices.All;
 
+    public IReadOnlyList<int> AllInterleavePeriods => InterleaveChoices.All;
+
+    /// <summary>Which step the root interleave pins, shown beside the picker.</summary>
+    public string InterleaveHint => InterleaveChoices.PinnedHint(InterleavePeriod, Ordering);
+
+    /// <summary>The Enable / Disable button names the action it will take.</summary>
+    public string EnableButtonLabel => ProfileEnabled ? "Disable" : "Enable";
+
+    /// <summary>One-line state of the edited profile, beside the Enable / Disable button.</summary>
+    public string ProfileStatusText => !ProfileEnabled
+        ? "Disabled"
+        : _hotkey.IsBound
+            ? $"Enabled - listening for {HotkeyText}"
+            : "Enabled - set a hotkey to use it";
+
     public IReadOnlyList<OverlayAnchor> AllOverlayAnchors { get; } = Enum.GetValues<OverlayAnchor>();
 
     partial void OnSelectedProfileChanged(ProfileSummary? value)
     {
         if (_suppressProfileLoad || value is null)
             return;
-        if (_host.Store.Exists(value.Name))
-            LoadProfile(_host.Store.Load(value.Name));
+
+        // Write the outgoing profile's pending edits before the editor is overwritten. That can
+        // update its row in the list, so re-assert the row the user actually picked.
+        string target = value.Name;
+        FlushPendingSave();
+        if (SelectedProfile?.Name != target)
+            SetSelectedProfileSilently(target);
+
+        if (_host.Store.Exists(target))
+            LoadProfile(_host.Store.Load(target));
     }
 
-    [RelayCommand]
-    private void Save()
+    /// <summary>Restarts the autosave debounce. Every profile edit funnels through here.</summary>
+    private void ScheduleAutosave()
     {
-        Profile profile = BuildProfile();
-
-        // If the name changed since load, this is a rename - remove the old file so the save
-        // does not leave a stale copy behind.
-        if (_loadedProfileName is { } previous
-            && !string.Equals(previous, profile.Name, StringComparison.OrdinalIgnoreCase))
+        if (_suppressAutosave)
+            return;
+        if (_autosaveTimer is null)
         {
-            _host.Store.Delete(previous);
+            _autosaveTimer = new DispatcherTimer { Interval = AutosaveDelay };
+            _autosaveTimer.Tick += (_, _) => SaveNow();
+        }
+        _autosaveTimer.Stop();
+        _autosaveTimer.Start();
+    }
+
+    /// <summary>
+    /// Writes an edit still waiting out the debounce. Called before the editor switches profile
+    /// and when the window hides or the app quits, so no edit is ever dropped.
+    /// </summary>
+    public void FlushPendingSave()
+    {
+        if (_autosaveTimer is { IsEnabled: true })
+            SaveNow();
+    }
+
+    /// <summary>
+    /// Saves the edited profile and re-arms. A typed name that is blank or belongs to another
+    /// profile is held back with a warning - the rest of the edit still saves under the current
+    /// name - because writing it would overwrite that other profile. Typing a new name passes
+    /// through such prefixes all the time ("Default" on the way to "Default 2").
+    /// </summary>
+    private void SaveNow()
+    {
+        _autosaveTimer?.Stop();
+        if (_suppressAutosave || _loadedProfileName is not { } previous)
+            return;
+
+        Profile profile = BuildProfile();
+        string wanted = ProfileName.Trim();
+        bool caseOnly = string.Equals(previous, wanted, StringComparison.OrdinalIgnoreCase);
+        bool renaming = !string.Equals(previous, wanted, StringComparison.Ordinal);
+
+        if (renaming && (wanted.Length == 0 || (!caseOnly && _host.Store.Exists(wanted))))
+        {
+            NameWarning = wanted.Length == 0
+                ? "Name can't be blank - keeping the old name for now."
+                : $"\"{wanted}\" is already taken - keeping the old name for now.";
+            DiagLog.ProfileRenameBlocked(previous, wanted);
+            profile = profile with { Name = previous };
+            renaming = false;
+        }
+        else
+        {
+            NameWarning = "";
         }
 
-        _host.Store.Save(profile);
+        if (renaming)
+        {
+            // A case-only rename is the same file on Windows: drop it first so the new casing
+            // lands. Otherwise write the new file before removing the old one.
+            if (caseOnly)
+                _host.Store.Delete(previous);
+            _host.Store.Save(profile);
+            if (!caseOnly)
+                _host.Store.Delete(previous);
+        }
+        else
+        {
+            _host.Store.Save(profile);
+        }
+
         DiagLog.ProfileSaved(profile.Name);
         _loadedProfileName = profile.Name;
         _host.OnProfilesChanged();
-        RefreshProfiles();
-        SetSelectedProfileSilently(profile.Name);
+        UpdateProfileRow(previous, new ProfileSummary(profile.Name, profile.Enabled));
         RefreshHotkeyWarning();
     }
 
+    /// <summary>
+    /// Replaces one row in place after a save rather than rebuilding the list, which would
+    /// disturb the ListBox selection mid-edit. A rename keeps its old slot until the next rebuild.
+    /// </summary>
+    private void UpdateProfileRow(string previousName, ProfileSummary updated)
+    {
+        int index = -1;
+        for (int i = 0; i < Profiles.Count; i++)
+        {
+            if (Profiles[i].Name == previousName)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            RefreshProfiles();
+            SetSelectedProfileSilently(updated.Name);
+            return;
+        }
+
+        if (Profiles[index] == updated)
+            return;
+        bool wasSelected = ReferenceEquals(Profiles[index], SelectedProfile);
+        Profiles[index] = updated;
+        if (wasSelected)
+            SetSelectedProfileSilently(updated.Name);
+    }
+
+    /// <summary>Arms or disarms the edited profile and saves straight away (no debounce).</summary>
+    [RelayCommand]
+    private void ToggleProfileEnabled()
+    {
+        ProfileEnabled = !ProfileEnabled;
+        SaveNow();
+        DiagLog.ProfileEnabledChanged(_loadedProfileName ?? ProfileName, ProfileEnabled);
+    }
+
+    /// <summary>
+    /// Creates and saves a starter profile, then selects it. It starts disabled: it has no hotkey
+    /// yet, and arming it would also bring the overlay up for nothing.
+    /// </summary>
     [RelayCommand]
     private void NewProfile()
     {
-        SetSelectedProfileSilently(null);
-        _loadedProfileName = null;
-        _hotkey = Hotkey.None;
-        ProfileName = "New Profile";
-        HotkeyText = DescribeHotkey(_hotkey);
-        ProfileEnabled = true;
-        Ordering = SequenceType.Sequential;
-        BurstCount = 3;
-        DefaultDelayMinMs = 90;
-        DefaultDelayMaxMs = 140;
-        Sequence.Load([new KeyTapStep { Key = Key.D1, HoldMinMs = 20, HoldMaxMs = 45 }]);
-        RefreshHotkeyWarning();
+        FlushPendingSave();
+        const string baseName = "New Profile";
+        var profile = new Profile
+        {
+            Name = _host.Store.Exists(baseName) ? NextDuplicateName(baseName) : baseName,
+            Hotkey = Hotkey.None,
+            Enabled = false,
+            DefaultKeyDelay = new DelayRange(90, 140),
+            RootStep = new LoopStep
+            {
+                Iterations = null,
+                Ordering = SequenceType.Sequential,
+                Children = [new KeyTapStep { Key = Key.D1, HoldMinMs = 20, HoldMaxMs = 45 }],
+            },
+        };
+
+        _host.Store.Save(profile);
+        DiagLog.ProfileSaved(profile.Name);
+        _host.OnProfilesChanged();
+        RefreshProfiles();
+        SelectedProfile = Profiles.FirstOrDefault(p => p.Name == profile.Name);
     }
 
     [RelayCommand]
     private void DeleteProfile()
     {
-        if (SelectedProfile is null)
+        if ((_loadedProfileName ?? SelectedProfile?.Name) is not { } deleted)
             return;
 
-        string deleted = SelectedProfile.Name;
+        // Pending edits belong to the profile being deleted - drop them, don't resurrect it.
+        _autosaveTimer?.Stop();
         _host.Store.Delete(deleted);
         DiagLog.ProfileDeleted(deleted);
+        _loadedProfileName = null;
         _host.OnProfilesChanged();
         RefreshProfiles();
 
@@ -444,16 +598,23 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Saves a copy of the current editor content under the next free "name (N)", then selects
-    /// it. Spamming this counts up (1, 2, 3, ...).
+    /// Saves a copy of the current profile under the next free "name (N)", then selects it.
+    /// Spamming this counts up (1, 2, 3, ...). The copy starts disabled so it doesn't share a
+    /// live hotkey with its source.
     /// </summary>
     [RelayCommand]
     private void DuplicateProfile()
     {
+        FlushPendingSave();
         Profile source = BuildProfile();
-        Profile copy = source with { Name = NextDuplicateName(source.Name) };
+        Profile copy = source with
+        {
+            Name = NextDuplicateName(_loadedProfileName ?? source.Name),
+            Enabled = false,
+        };
 
         _host.Store.Save(copy);
+        DiagLog.ProfileSaved(copy.Name);
         _host.OnProfilesChanged();
         RefreshProfiles();
         SelectedProfile = Profiles.FirstOrDefault(p => p.Name == copy.Name);
@@ -503,8 +664,8 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         {
             HotkeyText = DescribeHotkey(_hotkey);
             IsCapturingHotkey = false;
-            RefreshHotkeyWarning();
         }
+        SaveNow(); // re-arm on the new key straight away
     }
 
     [RelayCommand]
@@ -538,25 +699,37 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
             Iterations = null,
             Ordering = Ordering,
             BurstCount = Math.Max(1, BurstCount),
+            InterleavePeriod = InterleavePeriod,
             Children = Sequence.ToSteps(),
         },
     };
 
     private void LoadProfile(Profile profile)
     {
-        _loadedProfileName = profile.Name;
-        ProfileName = profile.Name;
-        _hotkey = profile.Hotkey;
-        HotkeyText = DescribeHotkey(_hotkey);
-        ProfileEnabled = profile.Enabled;
-        DefaultDelayMinMs = profile.DefaultKeyDelay.MinMs;
-        DefaultDelayMaxMs = profile.DefaultKeyDelay.MaxMs;
+        // Filling the editor is not an edit - don't let it schedule an autosave.
+        _suppressAutosave = true;
+        try
+        {
+            _loadedProfileName = profile.Name;
+            ProfileName = profile.Name;
+            NameWarning = "";
+            _hotkey = profile.Hotkey;
+            HotkeyText = DescribeHotkey(_hotkey);
+            ProfileEnabled = profile.Enabled;
+            DefaultDelayMinMs = profile.DefaultKeyDelay.MinMs;
+            DefaultDelayMaxMs = profile.DefaultKeyDelay.MaxMs;
 
-        LoopStep? root = profile.RootStep as LoopStep;
-        Ordering = root?.Ordering ?? SequenceType.Sequential;
-        BurstCount = root is not null && root.BurstCount > 0 ? root.BurstCount : 3;
-        Sequence.Load(RootChildrenOf(profile.RootStep));
-        RefreshHotkeyWarning();
+            LoopStep? root = profile.RootStep as LoopStep;
+            Ordering = root?.Ordering ?? SequenceType.Sequential;
+            BurstCount = root is not null && root.BurstCount > 0 ? root.BurstCount : 3;
+            InterleavePeriod = root is not null && root.InterleavePeriod >= 2 ? root.InterleavePeriod : 0;
+            Sequence.Load(RootChildrenOf(profile.RootStep));
+            RefreshHotkeyWarning();
+        }
+        finally
+        {
+            _suppressAutosave = false;
+        }
     }
 
     /// <summary>
@@ -606,7 +779,21 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
 
     partial void OnProfileEnabledChanged(bool value) => RefreshHotkeyWarning();
 
-    partial void OnProfileNameChanged(string value) => RefreshHotkeyWarning();
+    partial void OnProfileNameChanged(string value)
+    {
+        RefreshHotkeyWarning();
+        ScheduleAutosave();
+    }
+
+    partial void OnOrderingChanged(SequenceType value) => ScheduleAutosave();
+
+    partial void OnBurstCountChanged(int value) => ScheduleAutosave();
+
+    partial void OnInterleavePeriodChanged(int value) => ScheduleAutosave();
+
+    partial void OnDefaultDelayMinMsChanged(int value) => ScheduleAutosave();
+
+    partial void OnDefaultDelayMaxMsChanged(int value) => ScheduleAutosave();
 
     partial void OnKeepAwakeActiveChanged(bool value)
     {

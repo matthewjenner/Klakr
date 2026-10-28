@@ -22,6 +22,7 @@ public sealed class PersistenceTests : IDisposable
         {
             Iterations = null,
             Ordering = SequenceType.Priority,
+            InterleavePeriod = 2,
             Children =
             [
                 new KeyTapStep
@@ -193,5 +194,28 @@ public sealed class PersistenceTests : IDisposable
         Profile profile = store.Deserialize("""{ "name": "Legacy" }""");
 
         profile.Enabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Interleave_defaults_to_off_when_absent_from_json()
+    {
+        var store = new ProfileStore(_directory);
+
+        Profile profile = store.Deserialize("""
+        { "name": "Legacy", "rootStep": { "$type": "loop", "ordering": "priority", "children": [] } }
+        """);
+
+        profile.RootStep.Should().BeOfType<LoopStep>()
+            .Which.InterleavePeriod.Should().Be(0);
+    }
+
+    [Fact]
+    public void Interleave_period_serializes_under_its_documented_name()
+    {
+        var store = new ProfileStore(_directory);
+
+        string json = store.Serialize(SampleProfile());
+
+        json.Should().Contain("\"interleavePeriod\": 2");
     }
 }

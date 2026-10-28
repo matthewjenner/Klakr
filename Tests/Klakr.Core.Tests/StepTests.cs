@@ -297,6 +297,92 @@ public sealed class StepTests
             .Should().Equal(Key.A, Key.A, Key.A, Key.B, Key.B, Key.B);
     }
 
+    // --- LoopStep interleave -----------------------------------------------
+    // A, B, C, D stand in for slots 1-4 in the examples the feature was specified with.
+
+    private static LoopStep FourKeyLoop(SequenceType ordering, int interleave, int iterations = 1, int burst = 1)
+        => new()
+        {
+            Iterations = iterations,
+            Ordering = ordering,
+            BurstCount = burst,
+            InterleavePeriod = interleave,
+            Children =
+            [
+                new KeyTapStep { Key = Key.A },
+                new KeyTapStep { Key = Key.B },
+                new KeyTapStep { Key = Key.C },
+                new KeyTapStep { Key = Key.D },
+            ],
+        };
+
+    private static async Task<IReadOnlyList<Key>> PressesOf(LoopStep loop)
+    {
+        var (ctx, sim) = NewContext();
+        await loop.ExecuteAsync(ctx, CancellationToken.None);
+        return sim.Events.Where(e => e.Action == "press").Select(e => e.Key).ToList();
+    }
+
+    [Fact]
+    public async Task Sequential_interleave_pins_the_top_child_into_every_other_slot()
+    {
+        // 1 2 1 3 1 4
+        (await PressesOf(FourKeyLoop(SequenceType.Sequential, interleave: 2)))
+            .Should().Equal(Key.A, Key.B, Key.A, Key.C, Key.A, Key.D);
+    }
+
+    [Fact]
+    public async Task Priority_interleave_cascades_the_rest_around_the_pinned_child()
+    {
+        // Base without slot 1 is 2, 23, 234; interleaved: 1 2 1 2 1 3 1 2 1 3 1 4
+        (await PressesOf(FourKeyLoop(SequenceType.Priority, interleave: 2)))
+            .Should().Equal(
+                Key.A, Key.B, Key.A, Key.B, Key.A, Key.C,
+                Key.A, Key.B, Key.A, Key.C, Key.A, Key.D);
+    }
+
+    [Fact]
+    public async Task Reverse_priority_interleave_pins_the_bottom_child()
+    {
+        // Base without slot 4 is 3, 32, 321; interleaved: 4 3 4 3 4 2 4 3 4 2 4 1
+        (await PressesOf(FourKeyLoop(SequenceType.ReversePriority, interleave: 2)))
+            .Should().Equal(
+                Key.D, Key.C, Key.D, Key.C, Key.D, Key.B,
+                Key.D, Key.C, Key.D, Key.B, Key.D, Key.A);
+    }
+
+    [Fact]
+    public async Task Burst_interleave_treats_each_burst_group_as_one_slot()
+    {
+        // 1 222 1 333 1 444
+        (await PressesOf(FourKeyLoop(SequenceType.Burst, interleave: 2, burst: 3)))
+            .Should().Equal(
+                Key.A, Key.B, Key.B, Key.B,
+                Key.A, Key.C, Key.C, Key.C,
+                Key.A, Key.D, Key.D, Key.D);
+    }
+
+    [Fact]
+    public async Task Interleave_rhythm_carries_across_passes()
+    {
+        // Period 3 over base 2 3 4, two passes: 1 2 3 1 4 2 1 3 4 - no double pin at the seam.
+        (await PressesOf(FourKeyLoop(SequenceType.Sequential, interleave: 3, iterations: 2)))
+            .Should().Equal(Key.A, Key.B, Key.C, Key.A, Key.D, Key.B, Key.A, Key.C, Key.D);
+    }
+
+    [Fact]
+    public async Task Interleave_is_ignored_with_a_single_child()
+    {
+        var loop = new LoopStep
+        {
+            Iterations = 2,
+            InterleavePeriod = 2,
+            Children = [new KeyTapStep { Key = Key.A }],
+        };
+
+        (await PressesOf(loop)).Should().Equal(Key.A, Key.A);
+    }
+
     [Fact]
     public async Task Empty_loop_is_a_no_op()
     {

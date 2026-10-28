@@ -45,14 +45,34 @@ Every loop - and so every sequence, since the root is a loop - schedules its chi
 - **Reverse priority** - the same cascade mirrored from the bottom of the list (`9, 98, 987, ...`).
 - **Burst** - each child a fixed number of times before moving to the next.
 
+### Interleave
+
+A loop can also **interleave**: one child is pinned - the top one, or the bottom one for
+Reverse priority - and taken out of the base pattern. The base pattern keeps its normal order
+over the remaining children, and the pinned child runs in every Nth slot. It is a dropdown:
+Off, Every 2nd, Every 3rd, ... Every 10th. Examples at Every 2nd, with four children:
+
+- Sequential: base `1 2 3 4` -> `1 2 1 3 1 4`
+- Priority: base without 1 is `2, 23, 234` -> `1 2 1 2 1 3 1 2 1 3 1 4`
+- Reverse priority: base without 4 is `3, 32, 321` -> `4 3 4 3 4 2 4 3 4 2 4 1`
+- Burst (x3): a whole burst group is one slot -> `1 222 1 333 1 444`
+
+The rhythm carries on across passes rather than restarting, so the pinned child never fires
+twice in a row at a pass boundary. With fewer than two children interleave does nothing.
+
 ### Default delay
 
 Each sequence has a default delay applied after every key tap, set at the top of the editor. Any individual key may override it; a key with no override uses the sequence default. Both the default and the overrides are jittered `[min, max]` ranges.
 
 ### Profiles
 
-- Save and load named sequences as JSON.
-- Each profile has its own hotkey and an **enabled** flag.
+- Named sequences stored as JSON. **Every edit saves automatically** - there is no Save button.
+  Typing pauses briefly before writing; a rename to a blank or already-taken name is held back
+  with a warning (the rest of the edit still saves) so it can never overwrite another profile.
+- Each profile has its own hotkey and an **enabled** flag, flipped by an Enable / Disable button
+  that names the action and takes effect immediately. New and duplicated profiles start disabled.
+- Edits to a profile that is currently running apply the next time it starts; disabling,
+  deleting or renaming the running profile stops it.
 - Every *enabled* profile is armed at once - pressing any armed profile's hotkey runs that profile. Only one runs at a time; pressing a different armed hotkey switches to it.
 - The editor warns when two enabled profiles share a hotkey.
 - Profiles are user-readable / hand-editable on disk.
@@ -63,7 +83,11 @@ Each sequence has a default delay applied after every key tap, set at the top of
 - Green = sequence running. Red = idle.
 - **Click-through** - never intercepts mouse clicks meant for games or other apps.
 - Always on top of all windows.
-- Can be hidden entirely from settings if undesired.
+- **Follows the profiles**: shown only while the "Show status dot" setting is on *and* at least
+  one profile is enabled with a hotkey (or a sequence is running, e.g. a Test run). Enabling the
+  first profile brings it up and disabling the last takes it down, so the setting itself never
+  needs flipping by hand. Turning the setting off hides it regardless.
+- Its settings live in the Sequence tab, under the profile list, since it only serves sequences.
 
 ### Display preset (NVIDIA, Windows-only)
 
@@ -80,8 +104,9 @@ Each sequence has a default delay applied after every key tap, set at the top of
 2. User remaps mouse side button to `F13` (or similar) in vendor software.
 3. In Klakr, clicks "Set hotkey" → presses `F13` → hotkey is bound.
 4. Builds a sequence by adding steps (drag to reorder, click to edit fields inline).
-5. Saves profile.
+5. Clicks **Enable** (edits have been saving all along) - the overlay dot appears.
 6. Minimizes Config window → Overlay remains visible in the chosen corner.
+7. Done with the game → clicks **Disable**; with nothing else enabled the overlay goes away too.
 
 ### Normal use
 
@@ -93,11 +118,11 @@ Each sequence has a default delay applied after every key tap, set at the top of
 
 1. User restores Config window from the system tray or taskbar.
 2. Adjusts sequence steps.
-3. Changes apply immediately to the loaded profile on save (or live during edit, see open questions).
+3. Changes save as they are made; a running profile picks them up the next time it starts.
 
 ## UI / UX notes
 
-- **Config window**: split layout. Left = profile list and metadata. Right = sequence editor (tree view with inline-editable rows). Bottom = hotkey binding and global settings.
+- **Config window**: tabs, with a full-width status bar at the bottom (engine state, Keep Awake and Display preset quick toggles). The **Sequence** tab is split: left = profile list, New / Duplicate / Delete and the overlay settings; right = the selected profile (name, Enable / Disable, hotkey, Test, sequence type, interleave, default delay) and the sequence editor. Everything profile-related lives in that tab, so it is out of the way elsewhere.
 - **Tree editor**: each step is a row showing a type icon, a one-line summary (e.g. *"Tap W (hold 30-50 ms)"*), and edit fields revealed on click. Indentation reflects nesting. Drag handle on the left.
 - **Overlay**: borderless, transparent background, dot only. No window chrome. Right-click (when click-through is temporarily disabled via a modifier, or via tray) opens a context menu: Show Config / Quit.
 - **Theme**: follow system theme by default.

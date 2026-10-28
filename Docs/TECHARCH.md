@@ -3,7 +3,7 @@
 ## Stack
 
 - **Language**: C# on .NET 10
-- **UI**: Avalonia 11 (cross-platform)
+- **UI**: Avalonia 12 (cross-platform)
 - **MVVM**: CommunityToolkit.Mvvm (`[ObservableProperty]`, `[RelayCommand]` source generators)
 - **Input hooks & synthesis**: SharpHook (wraps libuiohook; Windows, macOS, Linux/X11)
 - **NVIDIA color control** (Windows only, optional): NvAPIWrapper.Net for Digital Vibrance and Hue; GDI `SetDeviceGammaRamp` for Brightness, Contrast, Gamma. The Display tab is hidden when NVAPI is unavailable.
@@ -178,6 +178,7 @@ JSON shape:
     "iterations": null,
     "ordering": "priority",
     "burstCount": 1,
+    "interleavePeriod": 0,
     "children": [
       { "$type": "keyTap", "key": "W", "holdMinMs": 30, "holdMaxMs": 50,
         "delayAfter": { "minMs": 200, "maxMs": 260 } },
@@ -188,9 +189,11 @@ JSON shape:
 ```
 
 `loop.ordering` is one of `sequential` / `priority` / `reversePriority` / `burst`;
-`burstCount` applies only to `burst`. A `keyTap` with no `delayAfter` uses the
-profile's `defaultKeyDelay`. All of these are optional - absent fields fall back to
-backward-compatible defaults (`sequential`, `burstCount` 1, a zero default delay).
+`burstCount` applies only to `burst`. `interleavePeriod` is 0 for off, or N to pin the top
+child (bottom for `reversePriority`) into every Nth slot - see DESIGN.md "Interleave". A
+`keyTap` with no `delayAfter` uses the profile's `defaultKeyDelay`. All of these are optional -
+absent fields fall back to backward-compatible defaults (`sequential`, `burstCount` 1,
+`interleavePeriod` 0, a zero default delay).
 
 Use `JsonSerializerOptions` with `JsonPolymorphismOptions` configured on the `IStep` base, with stable lowercase type discriminators: `"keyTap"`, `"delay"`, `"loop"`, `"conditionalBranch"`. These are user-visible (people will hand-edit profiles), so do not rename them lightly.
 
@@ -222,7 +225,7 @@ Use `JsonSerializerOptions` with `JsonPolymorphismOptions` configured on the `IS
 
 ## Dependencies (NuGet)
 
-- `Avalonia` (11.x)
+- `Avalonia` (12.x)
 - `Avalonia.Desktop`
 - `Avalonia.Themes.Fluent`
 - `CommunityToolkit.Mvvm`

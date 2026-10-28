@@ -16,6 +16,8 @@ public sealed partial class ConditionalBranchStepViewModel : StepViewModel
     {
         ThenBranch = new StepListViewModel("Then", thenSteps);
         ElseBranch = new StepListViewModel("Else", elseSteps);
+        ThenBranch.Changed += RaiseChanged;
+        ElseBranch.Changed += RaiseChanged;
     }
 
     public StepListViewModel ThenBranch { get; }

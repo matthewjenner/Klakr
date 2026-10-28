@@ -8,6 +8,7 @@ using Klakr.App.Platform.Windows;
 using Klakr.App.Services;
 using Klakr.App.ViewModels;
 using Klakr.App.Views;
+using Klakr.Core.Engine;
 
 namespace Klakr.App;
 
@@ -68,11 +69,13 @@ public partial class App : Application
             };
             ApplyOverlaySettings(_host.Settings);
             _host.SettingsChanged += ApplyOverlaySettings;
+            _host.ArmedProfilesChanged += () => Dispatcher.UIThread.Post(RefreshOverlayVisibility);
+            _host.Engine.State.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshOverlayVisibility);
 
             _trayIcon = CreateTrayIcon();
             TrayIcon.SetIcons(this, [_trayIcon]);
 
-            // The overlay is shown (or not) by ApplyOverlaySettings, per the saved setting.
+            // The overlay is shown (or not) by RefreshOverlayVisibility.
             _host.Start();
 
             // Enabled starts false; the startup log line will only appear if the user later
@@ -181,11 +184,30 @@ public partial class App : Application
             return;
 
         _overlay.ApplyPosition(settings.OverlayAnchor, settings.OverlayOffsetX, settings.OverlayOffsetY);
+        RefreshOverlayVisibility();
+    }
 
-        if (settings.OverlayVisible)
+    /// <summary>
+    /// The overlay follows the profiles: it shows only while the "Show overlay" setting is on AND
+    /// something can use it - a profile is armed with a hotkey, or a sequence is running (e.g. a
+    /// Test run). Arming the first profile brings the dot up and disarming the last takes it
+    /// down, so the setting never needs flipping by hand. The setting itself is never changed.
+    /// </summary>
+    private void RefreshOverlayVisibility()
+    {
+        if (_overlay is null || _host is null)
+            return;
+
+        bool show = _host.Settings.OverlayVisible
+            && (_host.HasUsableArmedProfile || _host.Engine.State.Current == RunState.Running);
+        if (show == _overlay.IsVisible)
+            return;
+
+        if (show)
             _overlay.Show();
         else
             _overlay.Hide();
+        DiagLog.OverlayVisibilityChanged(show);
     }
 
     private void OnConfigWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -195,6 +217,7 @@ public partial class App : Application
 
         // Closing the config window hides it to the tray rather than quitting the app.
         e.Cancel = true;
+        (_configWindow?.DataContext as ConfigWindowViewModel)?.FlushPendingSave();
         _configWindow?.Hide();
         // Sidecar (if open) intentionally stays alive - it's independent of the config
         // window's visibility, and closing config to the tray shouldn't kill an in-progress
@@ -280,6 +303,8 @@ public partial class App : Application
     private void Quit()
     {
         _quitting = true;
+        // Write any edit still waiting out the autosave debounce before the host goes away.
+        (_configWindow?.DataContext as ConfigWindowViewModel)?.FlushPendingSave();
         _activationListenerCts?.Cancel();
         _host?.Dispose();
         _trayIcon?.Dispose();

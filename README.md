@@ -11,11 +11,18 @@ ergonomics/automation tool, used at your own risk in any given game. See *Fair u
 
 - **Toggle a key sequence** with one hotkey; press again to stop.
 - **Sequence types** - Sequential, Priority (a cascading priority list), Reverse priority, Burst.
+- **Interleave** - pin the top step (bottom, for Reverse priority) into every 2nd, 3rd, ...
+  slot while the rest keep their normal order: Sequential `1 2 3 4` becomes `1 2 1 3 1 4`.
+  With Burst a whole burst group is one slot (`1 222 1 333 1 444`).
+- **Autosave** - every edit saves on its own; there is no Save button.
 - **Jittered timing** - per-key hold durations and a sequence-wide default delay (overridable
   per key), all sampled from `[min, max]` ranges so the timing isn't robotically uniform.
 - **Nested steps** - Key Tap, Delay, Loop, and If-key-held conditionals.
 - **Multiple profiles**, each with its own hotkey; every enabled profile is armed at once.
-- **Always-on-top status dot** - green while running, red while idle; click-through on Windows. Reposition it (nine anchors plus a nudge) or turn it off entirely in settings.
+- **Always-on-top status dot** - green while running, red while idle; click-through on Windows.
+  It follows your profiles: shown only while at least one profile is enabled (or a Test run is
+  going), so enabling and disabling profiles is all it takes. Reposition it (nine anchors plus a
+  nudge) or turn it off entirely under the profile list in the Sequence tab.
 - **System tray** - the config window closes to the tray; quit from the tray menu.
 - **Panic stop** - the `Pause` key immediately halts any running sequence.
 - **NVIDIA display preset** (NVIDIA-only, Windows) - a Display tab with per-monitor sliders
@@ -44,7 +51,7 @@ ergonomics/automation tool, used at your own risk in any given game. See *Fair u
   pointing at Klakr's current exe. Launches minimized to the tray on logon; the config
   window opens when you click the tray icon. The registry path is refreshed on every
   launch, so Velopack updates that move the exe don't strand it.
-- **Settings tab** - overlay placement, an About block (Klakr / .NET / OS / SharpHook
+- **Settings tab** - an About block (Klakr / .NET / OS / SharpHook
   versions and a link to the source repo), and a Diagnostics block (NVAPI availability,
   last update-check status with a "Check now" button, buttons to open the profiles
   folder or reveal settings.json, and a Copy-to-clipboard button for the whole snapshot
@@ -84,15 +91,20 @@ Or use the helper script:
 3. Click **Set hotkey** and press that key (or the side button) to bind it.
 4. Build a sequence - add Key Tap / Delay / Loop / If steps, pick a sequence type, set the
    default delay.
-5. Click **Save profile**. Use **Test (start / stop)** to try it without the hotkey.
-6. Close the config window - it tucks into the system tray. The status dot stays on screen.
+5. Click **Enable**. Everything you edit saves automatically. Use **Test (start / stop)** to
+   try it without the hotkey.
+6. Close the config window - it tucks into the system tray. The status dot stays on screen
+   while any profile is enabled; **Disable** the last one and the dot goes away with it.
 
 ## Usage notes
 
-- **Profiles**: each profile has its own hotkey and an *Enabled* checkbox. Every enabled
+- **Profiles**: everything about profiles lives in the Sequence tab. Each profile has its own
+  hotkey and an **Enable / Disable** button that takes effect immediately. Every enabled
   profile listens for its hotkey at once; only one sequence runs at a time, and pressing a
   different profile's hotkey switches to it. The editor warns if two enabled profiles share a
-  hotkey.
+  hotkey. New and duplicated profiles start disabled. Renaming to a name that is blank or
+  already taken is held back with a warning rather than overwriting the other profile. Edits to
+  a running profile apply the next time it starts.
 - **Panic stop**: press `Pause` to stop everything, whatever is running.
 - **Profiles on disk**: plain JSON, hand-editable, under `%APPDATA%\Klakr\profiles` (Windows)
   or `~/.config/klakr/profiles` (macOS / Linux).

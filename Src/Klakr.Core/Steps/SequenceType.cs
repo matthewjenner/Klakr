@@ -9,12 +9,12 @@ public enum SequenceType
     Sequential,
 
     /// <summary>
-    /// One child per step, chosen by smooth weighted round-robin. Children higher in the list
-    /// carry more weight and so run proportionally more often.
+    /// A cascading priority list: each cycle runs the first child, then the first two, then the
+    /// first three, ... (<c>1, 12, 123, ...</c>), so children higher in the list run more often.
     /// </summary>
     Priority,
 
-    /// <summary>Like <see cref="Priority"/> but children lower in the list carry more weight.</summary>
+    /// <summary>The <see cref="Priority"/> cascade mirrored from the bottom (<c>4, 43, 432, ...</c>).</summary>
     ReversePriority,
 
     /// <summary>Run each child <c>BurstCount</c> times before moving to the next, then repeat.</summary>

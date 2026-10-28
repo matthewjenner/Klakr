@@ -73,7 +73,7 @@ jobs:
 
       - name: Install Velopack CLI
         if: steps.tag-check.outputs.SKIP == 'false'
-        run: dotnet tool install -g vpk --version 1.2.0
+        run: dotnet tool install -g vpk --version 1.2.161
 
       - name: Pack with Velopack
         if: steps.tag-check.outputs.SKIP == 'false'

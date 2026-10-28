@@ -10,8 +10,10 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
 - **Phase:** all phases (0-5) complete; post-v1 usability work driven by daily use.
 - **Last updated:** 2026-10-28
 - **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (58/58 passing).
-- **Latest (v1.2.0):** **Sequence-tab UX pass + interleave.** Built and unit-tested; awaiting
-  the user's manual check in the installed build.
+- **Latest (v1.2.0, released 2026-10-28):** **Sequence-tab UX pass + interleave.** Shipped via
+  CI (now on `checkout@v7`, `setup-dotnet@v6`, Velopack / vpk 1.2.161); the in-app update from
+  v1.1.7 installed cleanly and the user confirmed rename guarding, profile switching mid-edit,
+  overlay following Enable / Disable, and the interleave highlight / preview in the real app.
   - Profile list + New / Duplicate / Delete moved from the always-visible sidebar into the
     Sequence tab, with the overlay settings under it. The bottom bar is now just Engine status
     plus the Keep Awake / Display preset toggles, full width.

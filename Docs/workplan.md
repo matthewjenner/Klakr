@@ -9,7 +9,7 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
 
 - **Phase:** all phases (0-5) complete; post-v1 usability work driven by daily use.
 - **Last updated:** 2026-10-28
-- **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (49/49 passing).
+- **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (58/58 passing).
 - **Latest (v1.2.0):** **Sequence-tab UX pass + interleave.** Built and unit-tested; awaiting
   the user's manual check in the installed build.
   - Profile list + New / Duplicate / Delete moved from the always-visible sidebar into the
@@ -20,7 +20,11 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   - **Overlay follows the profiles**: shown only while the setting is on AND a profile is
     armed with a hotkey (or a sequence is running). Removes the user's second click when
     switching between a game that uses a sequence and one that doesn't.
-  - **Interleave** (`LoopStep.InterleavePeriod`) on the root and on nested loops.
+  - **Interleave** (`LoopStep.InterleavePeriod`) on the root and on nested loops, with the
+    pinned step highlighted in the editor.
+  - **Sequence preview** strip under the editor: keys per iteration, min 5 rows or one full
+    interleave cycle. `LoopStep` scheduling was refactored into a single `Schedule()`
+    enumeration that both the engine and the preview consume, so they cannot drift.
 - **v1.1.2 - v1.1.7** (not logged here at the time): Keep Awake UX pass (hour-grid active
   hours, timed-activation checkbox), color-coded log categories, sidecar open-state persisted
   across launches, single-instance guard + activation pipe, display presets keyed by stable

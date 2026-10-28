@@ -270,6 +270,7 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         _suppressSettingsPush = false;
 
         Sequence.Changed += ScheduleAutosave;
+        Sequence.Changed += QueuePreviewRefresh;
 
         RefreshProfiles();
         if (Profiles.Count > 0)
@@ -730,6 +731,7 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         {
             _suppressAutosave = false;
         }
+        QueuePreviewRefresh();
     }
 
     /// <summary>
@@ -788,15 +790,64 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     partial void OnOrderingChanged(SequenceType value)
     {
         RefreshSequencePin();
+        QueuePreviewRefresh();
         ScheduleAutosave();
     }
 
-    partial void OnBurstCountChanged(int value) => ScheduleAutosave();
+    partial void OnBurstCountChanged(int value)
+    {
+        QueuePreviewRefresh();
+        ScheduleAutosave();
+    }
 
     partial void OnInterleavePeriodChanged(int value)
     {
         RefreshSequencePin();
+        QueuePreviewRefresh();
         ScheduleAutosave();
+    }
+
+    // --- Sequence preview ---
+
+    /// <summary>The keys each root iteration presses - the strip pinned under the editor.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<SequencePreviewRow> _previewRows = [];
+
+    [ObservableProperty]
+    private string _previewHeader = "Preview";
+
+    private bool _previewQueued;
+
+    /// <summary>
+    /// Rebuilds the preview once the current burst of changes settles. Loading a profile or
+    /// editing a nested step raises many changes in a row; they collapse into one rebuild.
+    /// </summary>
+    private void QueuePreviewRefresh()
+    {
+        if (_previewQueued)
+            return;
+        _previewQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _previewQueued = false;
+            RefreshPreview();
+        }, DispatcherPriority.Background);
+    }
+
+    private void RefreshPreview()
+    {
+        if (BuildProfile().RootStep is not LoopStep root)
+            return;
+
+        IReadOnlyList<PreviewIteration> iterations = SequencePreview.Build(root);
+        PreviewRows = iterations.Select(SequencePreviewRow.From).ToList();
+
+        int n = iterations.Count;
+        PreviewHeader = n == 0
+            ? "Preview - add a step to see what gets pressed"
+            : root.PassesUntilRepeat() > SequencePreview.MinIterations
+                ? $"Preview - {n} iterations (one full interleave cycle)"
+                : $"Preview - {(n == 1 ? "1 iteration" : $"first {n} iterations")}";
     }
 
     /// <summary>Highlights the root step the interleave pins (runs during profile load too).</summary>

@@ -31,111 +31,120 @@ public sealed record LoopStep : IStep
 
     public IReadOnlyList<IStep> Children { get; init; } = [];
 
+    private bool IsInterleaved => InterleavePeriod >= 2 && Children.Count >= 2;
+
     public async Task ExecuteAsync(ExecutionContext ctx, CancellationToken ct)
     {
-        if (Children.Count == 0)
-            return;
-
-        IReadOnlyList<IStep> body = Children;
-        Interleaver? interleave = null;
-        if (InterleavePeriod >= 2 && Children.Count >= 2)
-        {
-            bool pinBottom = Ordering == SequenceType.ReversePriority;
-            IStep pinned = pinBottom ? Children[^1] : Children[0];
-            body = pinBottom ? Children.Take(Children.Count - 1).ToList() : Children.Skip(1).ToList();
-            interleave = new Interleaver(pinned, InterleavePeriod);
-        }
-
-        Task run = Ordering switch
-        {
-            SequenceType.Priority or SequenceType.ReversePriority => RunCascadeAsync(body, interleave, ctx, ct),
-            SequenceType.Burst => RunBurstAsync(body, interleave, ctx, ct),
-            _ => RunSequentialAsync(body, interleave, ctx, ct),
-        };
-        await run;
-    }
-
-    private async Task RunSequentialAsync(
-        IReadOnlyList<IStep> body, Interleaver? interleave, ExecutionContext ctx, CancellationToken ct)
-    {
-        for (int pass = 0; NotDone(pass); pass++)
+        foreach (ScheduledStep scheduled in Schedule())
         {
             ct.ThrowIfCancellationRequested();
-            foreach (IStep child in body)
-            {
-                if (interleave is not null)
-                    await interleave.BeforeSlotAsync(ctx, ct);
-                await child.ExecuteAsync(ctx, ct);
-            }
+            await scheduled.Step.ExecuteAsync(ctx, ct);
         }
     }
 
-    private async Task RunBurstAsync(
-        IReadOnlyList<IStep> body, Interleaver? interleave, ExecutionContext ctx, CancellationToken ct)
+    /// <summary>
+    /// The order this loop runs its children in, one entry per child execution, tagged with the
+    /// pass (or cascade cycle) it belongs to. Infinite for an unbounded loop - enumerate lazily.
+    /// This is the single source of truth for scheduling: <see cref="ExecuteAsync"/> runs it and
+    /// the editor's preview reads it, so the two cannot disagree.
+    /// </summary>
+    public IEnumerable<ScheduledStep> Schedule()
     {
-        int reps = Math.Max(1, BurstCount);
+        if (Children.Count == 0)
+            yield break;
+
+        IStep? pinned = null;
+        IReadOnlyList<IStep> body = Children;
+        if (IsInterleaved)
+        {
+            bool pinBottom = Ordering == SequenceType.ReversePriority;
+            pinned = pinBottom ? Children[^1] : Children[0];
+            body = pinBottom ? Children.Take(Children.Count - 1).ToList() : Children.Skip(1).ToList();
+        }
+
+        IReadOnlyList<(IStep Step, int Reps)> slots = PassSlots(body);
+
+        // The pinned child runs ahead of every (period - 1) base slots. The counter lives across
+        // passes so the rhythm carries on: a per-pass reset could fire the pin twice in a row at
+        // the seam. It starts "due" so the pinned child opens the pattern.
+        int sincePinned = int.MaxValue;
         for (int pass = 0; NotDone(pass); pass++)
         {
-            foreach (IStep child in body)
+            foreach ((IStep step, int reps) in slots)
             {
-                // The whole burst group is one slot, so the pinned child never splits a burst.
-                if (interleave is not null)
-                    await interleave.BeforeSlotAsync(ctx, ct);
+                if (pinned is not null)
+                {
+                    if (sincePinned >= InterleavePeriod - 1)
+                    {
+                        yield return new ScheduledStep(pass, pinned, IsPinned: true);
+                        sincePinned = 0;
+                    }
+                    sincePinned++;
+                }
+
+                // A burst group is one slot, so the pinned child never splits a burst.
                 for (int r = 0; r < reps; r++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await child.ExecuteAsync(ctx, ct);
-                }
+                    yield return new ScheduledStep(pass, step, IsPinned: false);
             }
         }
     }
 
-    private async Task RunCascadeAsync(
-        IReadOnlyList<IStep> body, Interleaver? interleave, ExecutionContext ctx, CancellationToken ct)
+    /// <summary>
+    /// How many passes before the schedule repeats exactly - 1, unless an interleave rhythm
+    /// does not line up with the pass length, in which case it is the passes until it does
+    /// (e.g. 3 slots per pass with the pin every 2nd slot repeats after 2 passes).
+    /// </summary>
+    public int PassesUntilRepeat()
     {
-        // A cascading priority list. Each cycle grows: the first child, then the first two,
-        // then the first three, ... up to all of them - so the top child runs every pass and
-        // the bottom child only on the deepest. ReversePriority cascades from the bottom up.
-        int n = body.Count;
-        bool reverse = Ordering == SequenceType.ReversePriority;
+        if (!IsInterleaved)
+            return 1;
 
-        for (int cycle = 0; NotDone(cycle); cycle++)
-        {
-            for (int depth = 1; depth <= n; depth++)
-            {
-                ct.ThrowIfCancellationRequested();
-                for (int i = 0; i < depth; i++)
-                {
-                    int index = reverse ? n - 1 - i : i;
-                    if (interleave is not null)
-                        await interleave.BeforeSlotAsync(ctx, ct);
-                    await body[index].ExecuteAsync(ctx, ct);
-                }
-            }
-        }
+        int slotsPerPass = PassSlots(Children.Count - 1).Count;
+        int pinEvery = InterleavePeriod - 1;
+        return pinEvery / Gcd(slotsPerPass, pinEvery);
     }
+
+    /// <summary>One pass (or cascade cycle) over <paramref name="body"/>, as slots.</summary>
+    private IReadOnlyList<(IStep Step, int Reps)> PassSlots(IReadOnlyList<IStep> body)
+        => PassSlots(body.Count).Select(s => (body[s.Index], s.Reps)).ToList();
+
+    private IReadOnlyList<(int Index, int Reps)> PassSlots(int n)
+    {
+        var slots = new List<(int Index, int Reps)>();
+        switch (Ordering)
+        {
+            case SequenceType.Priority:
+            case SequenceType.ReversePriority:
+                // A cascading priority list. Each cycle grows: the first child, then the first
+                // two, then the first three, ... up to all of them - so the top child runs every
+                // pass and the bottom child only on the deepest. ReversePriority cascades from
+                // the bottom up.
+                bool reverse = Ordering == SequenceType.ReversePriority;
+                for (int depth = 1; depth <= n; depth++)
+                    for (int i = 0; i < depth; i++)
+                        slots.Add((reverse ? n - 1 - i : i, 1));
+                break;
+            case SequenceType.Burst:
+                int reps = Math.Max(1, BurstCount);
+                for (int i = 0; i < n; i++)
+                    slots.Add((i, reps));
+                break;
+            default:
+                for (int i = 0; i < n; i++)
+                    slots.Add((i, 1));
+                break;
+        }
+        return slots;
+    }
+
+    private static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
 
     /// <summary>True while another pass/cycle is allowed - always, for an unbounded loop.</summary>
     private bool NotDone(int completed) => Iterations is not { } max || completed < max;
-
-    /// <summary>
-    /// Runs the pinned child ahead of every <c>period - 1</c> base slots. One instance per
-    /// <see cref="ExecuteAsync"/>, so the rhythm continues across passes instead of resetting
-    /// (a reset could fire the pinned child twice in a row at a pass boundary).
-    /// </summary>
-    private sealed class Interleaver(IStep pinned, int period)
-    {
-        // Starts "due" so the pinned child opens the pattern.
-        private int _sincePinned = int.MaxValue;
-
-        public async Task BeforeSlotAsync(ExecutionContext ctx, CancellationToken ct)
-        {
-            if (_sincePinned >= period - 1)
-            {
-                await pinned.ExecuteAsync(ctx, ct);
-                _sincePinned = 0;
-            }
-            _sincePinned++;
-        }
-    }
 }
+
+/// <summary>
+/// One child execution in a <see cref="LoopStep.Schedule"/>: which pass it belongs to, the
+/// step, and whether it is the interleave's pinned child.
+/// </summary>
+public readonly record struct ScheduledStep(int Pass, IStep Step, bool IsPinned);

@@ -42,6 +42,33 @@
             <Setter Property="Background" Value="#2A3A8FD8" />
             <Setter Property="BorderBrush" Value="#3A8FD8" />
         </Style>
+        <!-- Sequence preview chips: one per key press. Pinned matches the pinned-row highlight. -->
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="#30808080" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinWidth" Value="22" />
+        </Style>
+        <Style Selector="Border.chip > TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chip.pinned">
+            <Setter Property="Background" Value="#3A8FD8" />
+        </Style>
+        <Style Selector="Border.chip.pinned > TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Border.chip.condition">
+            <Setter Property="Background" Value="#40D8A03A" />
+        </Style>
+        <Style Selector="Border.chip.marker">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.chip.marker > TextBlock">
+            <Setter Property="Foreground" Value="Gray" />
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
         <Style Selector="Border.pinbadge">
             <Setter Property="Background" Value="#3A8FD8" />
             <Setter Property="CornerRadius" Value="3" />
@@ -391,6 +418,50 @@
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
+
+                        <!-- Preview, pinned under the editor: the keys each iteration presses, read
+                             from the same schedule the engine runs. Scrolls sideways for long rows. -->
+                        <HeaderedContentControl DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <HeaderedContentControl.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding PreviewHeader}" FontWeight="Bold" />
+                                    <TextBlock Text="keys only - delays and timing not shown" Foreground="Gray"
+                                               FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </HeaderedContentControl.Header>
+                            <Border Background="#18808080" CornerRadius="4" Padding="6" Margin="0,4,0,0">
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Auto" MaxHeight="170">
+                                    <ItemsControl ItemsSource="{Binding PreviewRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                    <TextBlock Text="{Binding Label}" Width="18" TextAlignment="Right"
+                                                               Foreground="Gray" VerticalAlignment="Center" />
+                                                    <ItemsControl ItemsSource="{Binding Chips}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Classes="chip"
+                                                                        Classes.pinned="{Binding IsPinned}"
+                                                                        Classes.condition="{Binding IsCondition}"
+                                                                        Classes.marker="{Binding IsMarker}">
+                                                                    <TextBlock Text="{Binding Text}" />
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </HeaderedContentControl>
 
                         <!-- Sequence editor -->
                         <HeaderedContentControl Header="Sequence (runs on a loop while toggled on)">

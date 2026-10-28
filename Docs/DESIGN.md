@@ -62,6 +62,17 @@ twice in a row at a pass boundary. With fewer than two children interleave does 
 The editor highlights the pinned step (blue outline and a "Pinned" badge), and the highlight
 follows it as steps are added, removed or reordered.
 
+### Sequence preview
+
+Pinned under the editor, a strip shows the keys each iteration presses, one row per root
+iteration (a pass, or one cascade cycle for the priority types), as chips. It shows at least
+5 iterations, or one full cycle of the pattern if that is longer - an interleave whose rhythm
+does not line up with the iteration length takes several iterations to come back round (up to
+9). Pinned keys are blue; if-key-held branches show as `if Shift?` because which side runs
+depends on what is held; delays are omitted. Finite nested loops are expanded inline; an
+infinite one is shown for one cycle and marked "repeats forever", ending the preview there
+since the run never leaves it. Long rows are capped (300 keys) and scroll sideways.
+
 ### Default delay
 
 Each sequence has a default delay applied after every key tap, set at the top of the editor. Any individual key may override it; a key with no override uses the sequence default. Both the default and the overrides are jittered `[min, max]` ranges.

@@ -34,6 +34,12 @@ public sealed partial class LoopStepViewModel : StepViewModel
 
     public StepListViewModel Body { get; }
 
+    partial void OnOrderingChanged(SequenceType value) => RefreshPin();
+
+    partial void OnInterleavePeriodChanged(int value) => RefreshPin();
+
+    private void RefreshPin() => Body.SetInterleavePin(InterleaveChoices.PinFor(InterleavePeriod, Ordering));
+
     public override string Kind => "Loop";
 
     /// <summary>True when the burst count is relevant - drives field enablement in the editor.</summary>

@@ -785,11 +785,23 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         ScheduleAutosave();
     }
 
-    partial void OnOrderingChanged(SequenceType value) => ScheduleAutosave();
+    partial void OnOrderingChanged(SequenceType value)
+    {
+        RefreshSequencePin();
+        ScheduleAutosave();
+    }
 
     partial void OnBurstCountChanged(int value) => ScheduleAutosave();
 
-    partial void OnInterleavePeriodChanged(int value) => ScheduleAutosave();
+    partial void OnInterleavePeriodChanged(int value)
+    {
+        RefreshSequencePin();
+        ScheduleAutosave();
+    }
+
+    /// <summary>Highlights the root step the interleave pins (runs during profile load too).</summary>
+    private void RefreshSequencePin()
+        => Sequence.SetInterleavePin(InterleaveChoices.PinFor(InterleavePeriod, Ordering));
 
     partial void OnDefaultDelayMinMsChanged(int value) => ScheduleAutosave();
 

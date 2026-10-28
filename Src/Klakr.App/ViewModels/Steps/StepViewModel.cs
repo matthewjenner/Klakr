@@ -18,6 +18,13 @@ public abstract partial class StepViewModel : ObservableObject
     public abstract string Kind { get; }
 
     /// <summary>
+    /// True when the owning loop's interleave pins this step. Display only - set by
+    /// <see cref="StepListViewModel"/>, never saved, and not an edit (does not raise <see cref="Changed"/>).
+    /// </summary>
+    [ObservableProperty]
+    private bool _isPinned;
+
+    /// <summary>
     /// Raised when this step, or any step nested inside it, is edited. Bubbles up through
     /// <see cref="StepListViewModel.Changed"/> so the config window can autosave.
     /// </summary>
@@ -31,7 +38,8 @@ public abstract partial class StepViewModel : ObservableObject
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        RaiseChanged();
+        if (e.PropertyName != nameof(IsPinned))
+            RaiseChanged();
     }
 
     [RelayCommand]

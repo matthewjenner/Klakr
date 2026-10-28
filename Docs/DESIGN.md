@@ -59,6 +59,8 @@ Off, Every 2nd, Every 3rd, ... Every 10th. Examples at Every 2nd, with four chil
 
 The rhythm carries on across passes rather than restarting, so the pinned child never fires
 twice in a row at a pass boundary. With fewer than two children interleave does nothing.
+The editor highlights the pinned step (blue outline and a "Pinned" badge), and the highlight
+follows it as steps are added, removed or reordered.
 
 ### Default delay
 

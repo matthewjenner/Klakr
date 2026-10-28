@@ -17,7 +17,36 @@ public sealed partial class StepListViewModel : ObservableObject
         if (steps is not null)
             Load(steps);
         // Subscribed after the initial load: building the list is not an edit.
-        Items.CollectionChanged += (_, _) => RaiseChanged();
+        Items.CollectionChanged += (_, _) =>
+        {
+            RefreshPinned();
+            RaiseChanged();
+        };
+    }
+
+    private InterleavePin _pin;
+
+    /// <summary>Highlights the step the owning loop's interleave pins. Display only.</summary>
+    public void SetInterleavePin(InterleavePin pin)
+    {
+        _pin = pin;
+        RefreshPinned();
+    }
+
+    /// <summary>Re-marks the pinned row - it moves when steps are added, removed or reordered.</summary>
+    private void RefreshPinned()
+    {
+        // Interleave does nothing with fewer than two steps, so nothing is highlighted then.
+        int pinned = Items.Count < 2
+            ? -1
+            : _pin switch
+            {
+                InterleavePin.Top => 0,
+                InterleavePin.Bottom => Items.Count - 1,
+                _ => -1,
+            };
+        for (int i = 0; i < Items.Count; i++)
+            Items[i].IsPinned = i == pinned;
     }
 
     /// <summary>Label shown above the list (e.g. "Then", "Else", "Loop body").</summary>
@@ -54,6 +83,7 @@ public sealed partial class StepListViewModel : ObservableObject
         {
             step.Changed -= RaiseChanged;
             step.Parent = null;
+            step.IsPinned = false;
         }
     }
 

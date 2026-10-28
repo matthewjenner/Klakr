@@ -18,10 +18,24 @@ public static class InterleaveChoices
                 ? "pins the bottom step"
                 : "pins the top step";
 
+    /// <summary>Mirrors <c>LoopStep</c>: the top child is pinned, or the bottom one for ReversePriority.</summary>
+    public static InterleavePin PinFor(int period, SequenceType ordering)
+        => period < 2
+            ? InterleavePin.None
+            : ordering == SequenceType.ReversePriority ? InterleavePin.Bottom : InterleavePin.Top;
+
     private static string Ordinal(int n) => n switch
     {
         2 => "2nd",
         3 => "3rd",
         _ => $"{n}th",
     };
+}
+
+/// <summary>Which end of a step list the interleave pins, if any. Drives the editor highlight.</summary>
+public enum InterleavePin
+{
+    None,
+    Top,
+    Bottom,
 }

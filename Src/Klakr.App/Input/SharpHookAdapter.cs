@@ -2,6 +2,7 @@ using Klakr.App.Services;
 using Klakr.Core.Input;
 using SharpHook;
 using SharpHook.Data;
+using SharpHook.Simulation;
 
 namespace Klakr.App.Input;
 
@@ -17,14 +18,13 @@ namespace Klakr.App.Input;
 public sealed class SharpHookAdapter : IInputHook, IInputSimulator
 {
     private readonly IGlobalHook _hook;
-    private readonly IEventSimulator _simulator;
+    private readonly EventSimulator _simulator;
     private bool _started;
 
     public SharpHookAdapter()
     {
-        // Keyboard-only hook: Klakr never inspects or synthesizes mouse input.
-        _hook = new SimpleGlobalHook(GlobalHookType.Keyboard);
-        _simulator = new EventSimulator();
+        _hook = new SimpleGlobalHook();
+        _simulator = EventSimulator.Create("Klakr");
         _hook.KeyPressed += OnHookKeyPressed;
         _hook.KeyReleased += OnHookKeyReleased;
     }
@@ -38,9 +38,10 @@ public sealed class SharpHookAdapter : IInputHook, IInputSimulator
             return;
         _started = true;
 
-        // RunAsync starts the libuiohook loop on a background thread and returns a Task that
+        // RunAsync starts the libuiohook loop on its own (foreground) thread and returns a Task that
         // completes when the hook stops. Observe it so a startup failure isn't silently lost.
-        _ = _hook.RunAsync().ContinueWith(
+        // Keyboard-only hook: Klakr never inspects or synthesizes mouse input.
+        _ = _hook.RunAsync(GlobalHookType.Keyboard, useBackgroundThread: false).ContinueWith(
             t => Console.Error.WriteLine($"Klakr input hook faulted: {t.Exception}"),
             TaskContinuationOptions.OnlyOnFaulted);
     }
@@ -74,6 +75,7 @@ public sealed class SharpHookAdapter : IInputHook, IInputSimulator
         _hook.KeyPressed -= OnHookKeyPressed;
         _hook.KeyReleased -= OnHookKeyReleased;
         _hook.Dispose();
+        _simulator.Dispose();
     }
 
     private void OnHookKeyPressed(object? sender, KeyboardHookEventArgs e)

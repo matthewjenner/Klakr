@@ -438,15 +438,9 @@
                     <Border DockPanel.Dock="Left" Width="212" Background="{StaticResource Rail}"
                             BorderBrush="#24262B" BorderThickness="0,0,1,0">
                         <DockPanel Margin="14,20,14,16">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,0,0,22">
-                                <Border Classes="keycap" Padding="0" Width="28" Height="28" MinWidth="28"
-                                        BorderBrush="{StaticResource Accent}">
-                                    <TextBlock Text="K" FontSize="13" Foreground="{StaticResource AccentText}"
-                                               VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="Klakr" FontFamily="{StaticResource Display}" FontSize="20"
-                                           FontWeight="Medium" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <!-- The wordmark, lined up with the page icons below it. -->
+                            <TextBlock DockPanel.Dock="Top" Text="Klakr" FontFamily="{StaticResource Display}"
+                                       FontSize="20" FontWeight="Medium" Margin="12,2,0,24" />
 
                             <StackPanel DockPanel.Dock="Bottom" Spacing="8">
                                 <TextBlock Classes="label" Text="ENGINE" Margin="4,0,0,0" />

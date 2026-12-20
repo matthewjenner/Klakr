@@ -8,9 +8,25 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
 ## Current state
 
 - **Phase:** all phases (0-5) complete; post-v1 usability work driven by daily use.
-- **Last updated:** 2026-10-28
+- **Last updated:** 2026-12-20
 - **Build status:** `dotnet build` green (0 warnings); `dotnet test` green (58/58 passing).
-- **Latest (v1.2.0, released 2026-10-28):** **Sequence-tab UX pass + interleave.** Shipped via
+- **In progress (v1.3.0, not yet released):** **Darkroom design pass + test stack refresh.**
+  Needs a look in the real app before shipping (it was checked only in headless renders).
+  - The look shared with Modelr (`App.axaml`): always dark, one blue accent, Inter + Space
+    Grotesk titles, small style classes (`card`, `well`, `label`, `quiet`, `keycap`, `pill`, ...).
+    Status colors live in `Theme/Tone.cs`; each step type has a color (`StepTintConverter`).
+  - A side rail replaces the top tabs; the bottom status bar is gone, its engine pill and
+    Keep Awake / Display preset toggles sit at the foot of the rail.
+  - Sequences page: name as an editable title with Run now / Stop and Enable / Disable beside
+    it; hotkey as a keycap; profile settings and steps scroll together (a short window still
+    shows steps); step cards with a colored stripe, icon move / remove buttons, and one shared
+    header template instead of four copies; empty-list hint; fields like Burst x and a key
+    tap's own delay appear only when they apply.
+  - Settings gets its own Updates card; overlay anchors read as words ("Top right").
+  - Tests: xunit 2 -> xunit.v3 4.0.4 on Microsoft.Testing.Platform (`global.json` `test.runner`),
+    FluentAssertions 7 -> AwesomeAssertions 9.6.0, central package versions in
+    `Directory.Packages.props`, Avalonia 12.2.2. `.gitattributes` pins LF for scripts / YAML.
+- **v1.2.0 (released 2026-10-28):** **Sequence-tab UX pass + interleave.** Shipped via
   CI (now on `checkout@v7`, `setup-dotnet@v6`, Velopack / vpk 1.2.161); the in-app update from
   v1.1.7 installed cleanly and the user confirmed rename guarding, profile switching mid-edit,
   overlay following Enable / Disable, and the interleave highlight / preview in the real app.
@@ -96,7 +112,8 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
 - **Avalonia 12.0.3**, not 11 - the `dotnet new avalonia.app` template's current default.
   Does not affect Core. **Decide before Phase 3** whether to keep 12 or pin to 11.
 - **FluentAssertions pinned to 7.2.0** - v8+ moved to a commercial license; 7.x is the last
-  free (Apache-2.0) release.
+  free (Apache-2.0) release. *Superseded 2026-12-20:* AwesomeAssertions (the Apache-2.0 fork),
+  as in the user's other apps.
 - **SharpHook 7.1.1** (latest) added to Klakr.App; not yet used until Phase 2.
 - **`ProfileStore` takes its directory as a constructor argument** - choosing the OS-specific
   path (`%APPDATA%` vs `~/.config`) is platform code and belongs in Klakr.App, keeping Core pure
@@ -297,6 +314,12 @@ See `DESIGN.md` (product) and `TECHARCH.md` (architecture) for the spec this pla
   carries across passes (a per-pass reset could double-fire the pin at the seam). The user's
   first example for ReversePriority was written as `1234, 234, 34, 4`; asked and confirmed to
   keep the existing `4, 43, 432, 4321` order. Off is stored as 0, so older profiles are unchanged.
+- **Darkroom look** (2026-12-20): Klakr uses the same look the user agreed for Modelr on
+  2026-12-17 - FluentTheme, always dark, `#2563EB` accent, style classes in `App.axaml` - so
+  their apps match. No third-party UI library. Colors are never hard-coded in views or view
+  models: tokens in `App.axaml`, status in `Theme/Tone.cs`, step types in `StepTintConverter`.
+- **Side rail instead of tabs** (2026-12-20), as in Modelr. The rail foot replaces the bottom
+  status bar (engine state + quick toggles), so it stays visible from every page.
 - **Settings.json migration is idempotent and non-destructive.** Load-and-immediately-
   save on startup. STJ preserves every existing value on read (missing fields use record
   defaults); every property on `AppSettings` is written on save. The migration path only

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -7,6 +7,7 @@ using Klakr.App.Platform;
 using Klakr.App.Platform.Windows;
 using Klakr.App.Services;
 using Klakr.App.ViewModels.Steps;
+using Klakr.App.Theme;
 using Klakr.Core;
 using Klakr.Core.Engine;
 using Klakr.Core.Input;
@@ -56,6 +57,10 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string _statusText = "Idle";
+
+    /// <summary>True while a sequence runs; colors the engine pill in the rail.</summary>
+    [ObservableProperty]
+    private bool _isRunning;
 
     [ObservableProperty]
     private bool _isCapturingHotkey;
@@ -341,12 +346,12 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
         _ => "Off",
     };
 
-    /// <summary>Bubble color: green active, gray armed, red off.</summary>
+    /// <summary>Bubble color: green active, amber armed (outside its hours), gray off.</summary>
     public IBrush KeepAwakeStateBrush => KeepAwakeState switch
     {
-        KeepAwakeState.Active => new SolidColorBrush(Color.FromRgb(0x50, 0xD0, 0x50)),
-        KeepAwakeState.Armed => new SolidColorBrush(Color.FromRgb(0x90, 0x90, 0x90)),
-        _ => new SolidColorBrush(Color.FromRgb(0xE0, 0x60, 0x60)),
+        KeepAwakeState.Active => Tone.Good,
+        KeepAwakeState.Armed => Tone.Warm,
+        _ => Tone.Off,
     };
 
     /// <summary>Every <see cref="Key"/>, for the Send-Key dropdown.</summary>
@@ -774,7 +779,10 @@ public sealed partial class ConfigWindowViewModel : ObservableObject
     }
 
     private void ApplyStatus(RunState runState)
-        => StatusText = runState == RunState.Running ? "Running" : "Idle";
+    {
+        IsRunning = runState == RunState.Running;
+        StatusText = IsRunning ? "Running" : "Idle";
+    }
 
     private static string DescribeHotkey(Hotkey hotkey)
         => hotkey.IsBound ? KeyDisplay.Format(hotkey.Key) : "(unbound)";

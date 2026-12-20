@@ -74,7 +74,7 @@ public sealed class EngineTests
         await WaitForAsync(() => engine.State.Current == RunState.Idle);
 
         int pressesAfterStop = sim.PressCount(Key.W);
-        await Task.Delay(30);
+        await Task.Delay(30, TestContext.Current.CancellationToken);
         sim.PressCount(Key.W).Should().Be(pressesAfterStop, "the engine must not run after toggle-off");
     }
 

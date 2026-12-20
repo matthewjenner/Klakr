@@ -1,6 +1,7 @@
-using Avalonia.Media;
+﻿using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Klakr.App.Theme;
 using Klakr.Core.Engine;
 
 namespace Klakr.App.ViewModels;
@@ -11,8 +12,8 @@ namespace Klakr.App.ViewModels;
 /// </summary>
 public sealed partial class OverlayWindowViewModel : ObservableObject
 {
-    private static readonly IBrush RunningBrush = Brushes.LimeGreen;
-    private static readonly IBrush IdleBrush = Brushes.IndianRed;
+    private static readonly IBrush RunningBrush = Tone.Good;
+    private static readonly IBrush IdleBrush = Tone.Bad;
 
     [ObservableProperty]
     private IBrush _dotBrush = IdleBrush;

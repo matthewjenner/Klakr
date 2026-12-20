@@ -58,7 +58,7 @@ public sealed class PersistenceTests : IDisposable
 
         Profile restored = store.Deserialize(store.Serialize(original));
 
-        restored.Should().BeEquivalentTo(original, options => options.RespectingRuntimeTypes());
+        restored.Should().BeEquivalentTo(original, options => options.PreferringRuntimeMemberTypes());
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class PersistenceTests : IDisposable
 
         store.ListProfiles().Should().Contain("Combat");
         store.Exists("Combat").Should().BeTrue();
-        store.Load("Combat").Should().BeEquivalentTo(original, o => o.RespectingRuntimeTypes());
+        store.Load("Combat").Should().BeEquivalentTo(original, o => o.PreferringRuntimeMemberTypes());
     }
 
     [Fact]

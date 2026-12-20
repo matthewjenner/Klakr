@@ -15,7 +15,7 @@
 
     <Window.Styles>
         <Style Selector="TextBlock.entry">
-            <Setter Property="FontFamily" Value="Consolas,Menlo,monospace" />
+            <Setter Property="FontFamily" Value="{StaticResource Mono}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
@@ -28,45 +28,46 @@
     <DockPanel>
 
         <!-- Filter row -->
-        <Border DockPanel.Dock="Top" Background="#18808080" Padding="8,6">
-            <StackPanel Orientation="Horizontal" Spacing="0">
-                <TextBlock Text="Filters:" Foreground="Gray" VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
+        <Border DockPanel.Dock="Top" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,0,0,1" Padding="14,8">
+            <WrapPanel Orientation="Horizontal">
+                <TextBlock Classes="label" Text="SHOW" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <CheckBox Classes="filter" Content="System"     IsChecked="{Binding ShowSystemFilter}" />
                 <CheckBox Classes="filter" Content="Engine"     IsChecked="{Binding ShowEngineFilter}" />
                 <CheckBox Classes="filter" Content="Keep Awake" IsChecked="{Binding ShowKeepAwakeFilter}" />
                 <CheckBox Classes="filter" Content="Display"    IsChecked="{Binding ShowDisplayFilter}" />
                 <CheckBox Classes="filter" Content="Key input"  IsChecked="{Binding ShowKeyInputFilter}" />
                 <CheckBox Classes="filter" Content="Update"     IsChecked="{Binding ShowUpdateFilter}" />
-            </StackPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Action bar at the bottom -->
-        <Border DockPanel.Dock="Bottom" Background="#18808080" Padding="8,6">
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,1,0,0" Padding="14,8">
             <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Content="Clear"
+                <Button Classes="plain" Content="Clear"
                         Command="{Binding ClearCommand}"
                         ToolTip.Tip="Wipe the current log buffer and start fresh." />
-                <Button Content="Copy" Click="OnCopyClick"
+                <Button Classes="plain" Content="Copy" Click="OnCopyClick"
                         ToolTip.Tip="Copy the visible (post-filter) lines to the clipboard." />
                 <TextBlock Text="{Binding Visible.Count, StringFormat='{}{0} entries visible'}"
-                           Foreground="Gray" VerticalAlignment="Center" Margin="12,0,0,0" />
+                           Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </StackPanel>
         </Border>
 
         <!-- Log entries. Each row is timestamp + colored [category] tag + message. -->
         <ScrollViewer Name="LogScroll" HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Auto" Background="#101010">
-            <ItemsControl ItemsSource="{Binding Visible}" Padding="8,4">
+                      VerticalScrollBarVisibility="Auto" Background="{StaticResource Ground}">
+            <ItemsControl ItemsSource="{Binding Visible}" Padding="14,8">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Classes="entry" Foreground="#808080"
+                            <TextBlock Classes="entry" Foreground="#7A7A7A"
                                        Text="{Binding TimestampText}" />
                             <TextBlock Classes="entry" FontWeight="Bold"
                                        Foreground="{Binding Category, Converter={StaticResource LogCategoryBrush}}"
                                        Text="{Binding TagText}" />
-                            <TextBlock Classes="entry" Foreground="#D8D8D8"
+                            <TextBlock Classes="entry" Foreground="{StaticResource Ink}"
                                        Text="{Binding Message}" />
                         </StackPanel>
                     </DataTemplate>

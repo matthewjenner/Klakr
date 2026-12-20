@@ -3,11 +3,12 @@
         xmlns:vm="using:Klakr.App.ViewModels"
         xmlns:steps="using:Klakr.App.ViewModels.Steps"
         xmlns:conv="using:Klakr.App.Converters"
+        xmlns:theme="using:Klakr.App.Theme"
         x:Class="Klakr.App.Views.ConfigWindow"
         x:CompileBindings="False"
         Icon="/Assets/icon.ico"
-        Title="{Binding WindowTitle}" Width="940" Height="640"
-        MinWidth="720" MinHeight="480">
+        Title="{Binding WindowTitle}" Width="1120" Height="740"
+        MinWidth="880" MinHeight="540">
 
     <Window.Resources>
         <!-- Numeric fields use this so an empty/invalid entry is ignored, not an error. -->
@@ -22,75 +23,243 @@
         <DataTemplate x:Key="KeepAwakeModeItemTemplate">
             <TextBlock Text="{Binding Converter={StaticResource KeepAwakeModeDisplay}}" />
         </DataTemplate>
+        <DataTemplate x:Key="WordsItemTemplate">
+            <TextBlock Text="{Binding Converter={x:Static conv:EnumWordsConverter.Instance}}" />
+        </DataTemplate>
         <DataTemplate x:Key="InterleaveItemTemplate">
             <TextBlock Text="{Binding Converter={StaticResource InterleaveDisplay}}" />
+        </DataTemplate>
+
+        <!-- Every step card's top line: its type in its own color, the pinned badge, and move / remove.
+             Shared by all four step templates; the content is the step view model itself. -->
+        <DataTemplate x:Key="StepHeader">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{Binding Converter={x:Static conv:StepTintConverter.Instance}}" />
+                    <Border Classes="pinbadge" IsVisible="{Binding IsPinned}"
+                            ToolTip.Tip="Interleave pins this step: it runs in every Nth slot, and the rest keep their normal order.">
+                        <TextBlock Text="PINNED" FontSize="10" FontWeight="SemiBold" LetterSpacing="0.6"
+                                   Foreground="White" />
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                    <Button Classes="icon" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up">
+                        <Path Classes="glyph" Data="M7,12 L7,2 M2.5,6.5 L7,2 L11.5,6.5" />
+                    </Button>
+                    <Button Classes="icon" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down">
+                        <Path Classes="glyph" Data="M7,2 L7,12 M2.5,7.5 L7,12 L11.5,7.5" />
+                    </Button>
+                    <Button Classes="icon danger" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove step">
+                        <Path Classes="glyph" Data="M3,3 L11,11 M11,3 L3,11" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- The sequence preview, pinned under the editor: the keys each iteration presses, read
+             from the same schedule the engine runs. Scrolls sideways for long rows. -->
+        <DataTemplate x:Key="PreviewPanel">
+            <Border Classes="well" Padding="14,10" Margin="0,12,0,0">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Classes="label" Text="{Binding PreviewHeader}" VerticalAlignment="Center" />
+                        <TextBlock Classes="quiet small" Text="keys only - delays and timing not shown"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto" MaxHeight="120">
+                        <ItemsControl ItemsSource="{Binding PreviewRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                        <TextBlock Classes="mono small" Text="{Binding Label}" Width="18"
+                                                   TextAlignment="Right" Foreground="{StaticResource Muted}"
+                                                   VerticalAlignment="Center" />
+                                        <ItemsControl ItemsSource="{Binding Chips}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Classes="chip"
+                                                            Classes.pinned="{Binding IsPinned}"
+                                                            Classes.condition="{Binding IsCondition}"
+                                                            Classes.marker="{Binding IsMarker}">
+                                                        <TextBlock Text="{Binding Text}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
         </DataTemplate>
     </Window.Resources>
 
     <Window.Styles>
-        <Style Selector="Border.step">
-            <Setter Property="Background" Value="#22808080" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="Margin" Value="0,3" />
-            <!-- Always 2px so the pinned highlight doesn't shift the layout when it toggles. -->
-            <Setter Property="BorderThickness" Value="2" />
+        <!-- The rail: pages as pills down the left, Modelr's layout. -->
+        <Style Selector="TabItem.rail">
+            <Setter Property="Foreground" Value="#C9C7C2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <!-- Not the theme's part names, so its own colors stay off. -->
+                    <Border Name="Pill" Background="{TemplateBinding Background}" CornerRadius="10" Height="40"
+                            Padding="12,0" Margin="0,0,0,4">
+                        <ContentPresenter Name="Label" Content="{TemplateBinding Header}"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          HorizontalContentAlignment="Stretch"
+                                          VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabItem.rail:pointerover">
+            <Setter Property="Background" Value="{StaticResource Raised}" />
+        </Style>
+        <Style Selector="TabItem.rail:selected">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Path.navicon">
+            <Setter Property="Stroke" Value="{Binding $parent[TabItem].Foreground}" />
+            <Setter Property="StrokeThickness" Value="1.8" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ToggleButton.quick">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+
+        <!-- Profile list -->
+        <Style Selector="ListBox.profiles">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.profiles > ListBoxItem">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <!-- Profile name: reads as the page title, becomes a field on hover / focus. -->
+        <Style Selector="TextBox.titlebox">
+            <Setter Property="FontFamily" Value="{StaticResource Display}" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+        <Style Selector="TextBox.titlebox:not(:focus):not(:pointerover) /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+
+        <!-- Step cards. The border is always 1px so the pinned highlight never shifts the layout. -->
+        <Style Selector="Border.step">
+            <Setter Property="Background" Value="{StaticResource Panel}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="ClipToBounds" Value="True" />
         </Style>
         <!-- The step an interleave pins into every Nth slot. -->
         <Style Selector="Border.step.pinned">
-            <Setter Property="Background" Value="#2A3A8FD8" />
-            <Setter Property="BorderBrush" Value="#3A8FD8" />
+            <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         </Style>
-        <!-- Sequence preview chips: one per key press. Pinned matches the pinned-row highlight. -->
+        <Style Selector="Border.stripe">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Border.pinbadge">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="CornerRadius" Value="99" />
+            <Setter Property="Padding" Value="8,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- Nested lists (loop body, then / else) hang off a thin rule. -->
+        <Style Selector="Border.branch">
+            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="BorderThickness" Value="2,0,0,0" />
+            <Setter Property="Margin" Value="2,2,0,0" />
+            <Setter Property="Padding" Value="12,4,0,0" />
+        </Style>
+        <Style Selector="Button.addstep">
+            <Setter Property="BorderBrush" Value="#33353B" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+        </Style>
+
+        <!-- Sequence preview chips: one per key press. Pinned matches the pinned-step highlight. -->
         <Style Selector="Border.chip">
-            <Setter Property="Background" Value="#30808080" />
-            <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Padding" Value="5,1" />
-            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Background" Value="{StaticResource Raised}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="MinWidth" Value="24" />
         </Style>
         <Style Selector="Border.chip > TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.chip.pinned">
-            <Setter Property="Background" Value="#3A8FD8" />
+            <Setter Property="Background" Value="{StaticResource Accent}" />
         </Style>
         <Style Selector="Border.chip.pinned > TextBlock">
             <Setter Property="Foreground" Value="White" />
         </Style>
         <Style Selector="Border.chip.condition">
-            <Setter Property="Background" Value="#40D8A03A" />
+            <Setter Property="Background" Value="#3A2A12" />
+        </Style>
+        <Style Selector="Border.chip.condition > TextBlock">
+            <Setter Property="Foreground" Value="#F2B84B" />
         </Style>
         <Style Selector="Border.chip.marker">
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Border.chip.marker > TextBlock">
-            <Setter Property="Foreground" Value="Gray" />
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
             <Setter Property="FontStyle" Value="Italic" />
         </Style>
-        <Style Selector="Border.pinbadge">
-            <Setter Property="Background" Value="#3A8FD8" />
-            <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Padding" Value="6,1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+
+        <Style Selector="ToggleButton.hour">
+            <Setter Property="Width" Value="42" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
-        <Style Selector="Border.branch">
-            <Setter Property="BorderBrush" Value="#60808080" />
-            <Setter Property="BorderThickness" Value="2,0,0,0" />
-            <Setter Property="Margin" Value="10,2,0,2" />
-            <Setter Property="Padding" Value="8,2,0,2" />
-        </Style>
-        <Style Selector="Button.rowbtn">
-            <Setter Property="Padding" Value="6,2" />
-            <Setter Property="MinWidth" Value="34" />
-        </Style>
-        <Style Selector="TextBlock.kind">
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style Selector="TextBox.num">
-            <Setter Property="Width" Value="64" />
+
+        <!-- Pages: a title, a line under it, then cards. -->
+        <Style Selector="StackPanel.page">
+            <Setter Property="Margin" Value="32,26,32,32" />
+            <Setter Property="Spacing" Value="16" />
+            <Setter Property="MaxWidth" Value="720" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
     </Window.Styles>
 
@@ -99,14 +268,39 @@
         <!-- An editable list of steps: the rows, then the add-step bar. Used for the root
              sequence, loop bodies and conditional branches; recursion happens here. -->
         <DataTemplate DataType="steps:StepListViewModel">
-            <StackPanel Spacing="4">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="quiet small" Text="No steps yet - add one below."
+                           IsVisible="{Binding !Items.Count}" Margin="2,2,0,2" />
                 <ItemsControl ItemsSource="{Binding Items}" />
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <TextBlock Text="Add step:" VerticalAlignment="Center" Foreground="Gray" />
-                    <Button Content="Key Tap" Command="{Binding AddStepCommand}" CommandParameter="keyTap" />
-                    <Button Content="Delay" Command="{Binding AddStepCommand}" CommandParameter="delay" />
-                    <Button Content="Loop" Command="{Binding AddStepCommand}" CommandParameter="loop" />
-                    <Button Content="If" Command="{Binding AddStepCommand}" CommandParameter="conditionalBranch" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Classes="addstep" Command="{Binding AddStepCommand}" CommandParameter="keyTap"
+                            ToolTip.Tip="Press and release one key">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="swatch" Background="{x:Static conv:StepTintConverter.KeyTap}" />
+                            <TextBlock Text="Key tap" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="addstep" Command="{Binding AddStepCommand}" CommandParameter="delay"
+                            ToolTip.Tip="Wait a random time in a range">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="swatch" Background="{x:Static conv:StepTintConverter.Delay}" />
+                            <TextBlock Text="Delay" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="addstep" Command="{Binding AddStepCommand}" CommandParameter="loop"
+                            ToolTip.Tip="Repeat a group of steps, in an order of its own">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="swatch" Background="{x:Static conv:StepTintConverter.Loop}" />
+                            <TextBlock Text="Loop" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="addstep" Command="{Binding AddStepCommand}" CommandParameter="conditionalBranch"
+                            ToolTip.Tip="Run one group or another depending on whether a key is held">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="swatch" Background="{x:Static conv:StepTintConverter.Branch}" />
+                            <TextBlock Text="If key held" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </StackPanel>
         </DataTemplate>
@@ -114,708 +308,718 @@
         <!-- Key Tap -->
         <DataTemplate DataType="steps:KeyTapStepViewModel">
             <Border Classes="step" Classes.pinned="{Binding IsPinned}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Classes="kind" Text="{Binding Kind}" />
-                            <Border Classes="pinbadge" IsVisible="{Binding IsPinned}"
-                                    ToolTip.Tip="Interleave pins this step: it runs in every Nth slot, and the rest keep their normal order.">
-                                <TextBlock Text="Pinned" FontSize="11" Foreground="White" />
-                            </Border>
+                <Panel>
+                    <Border Classes="stripe" Background="{x:Static conv:StepTintConverter.KeyTap}" />
+                    <StackPanel Spacing="8" Margin="16,8,8,12">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StepHeader}" />
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="field" Text="Key" />
+                                <ComboBox Width="130" ItemsSource="{Binding AllKeys}" SelectedItem="{Binding Key}"
+                                          ItemTemplate="{StaticResource KeyItemTemplate}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0,0,0">
+                                <TextBlock Classes="field" Text="Hold" />
+                                <TextBox Classes="num" Text="{Binding HoldMinMs, Converter={StaticResource IntText}}" />
+                                <TextBlock Classes="field" Text="to" />
+                                <TextBox Classes="num" Text="{Binding HoldMaxMs, Converter={StaticResource IntText}}" />
+                                <TextBlock Classes="field" Text="ms" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <CheckBox Content="Own delay after" IsChecked="{Binding UseCustomDelay}"
+                                      ToolTip.Tip="Off: waits the sequence's default delay after this key." />
+                            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding UseCustomDelay}">
+                                <TextBox Classes="num" Text="{Binding DelayMinMs, Converter={StaticResource IntText}}" />
+                                <TextBlock Classes="field" Text="to" />
+                                <TextBox Classes="num" Text="{Binding DelayMaxMs, Converter={StaticResource IntText}}" />
+                                <TextBlock Classes="field" Text="ms" />
+                            </StackPanel>
+                            <TextBlock Classes="field small" Text="uses the sequence default"
+                                       IsVisible="{Binding !UseCustomDelay}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-                            <Button Classes="rowbtn" Content="Up" Command="{Binding MoveUpCommand}" />
-                            <Button Classes="rowbtn" Content="Down" Command="{Binding MoveDownCommand}" />
-                            <Button Classes="rowbtn" Content="Remove" Command="{Binding RemoveCommand}" />
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Key:" VerticalAlignment="Center" />
-                        <ComboBox Width="130" ItemsSource="{Binding AllKeys}" SelectedItem="{Binding Key}"
-                                  ItemTemplate="{StaticResource KeyItemTemplate}" />
-                        <TextBlock Text="Hold ms:" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        <TextBox Classes="num" Text="{Binding HoldMinMs, Converter={StaticResource IntText}}" />
-                        <TextBlock Text="to" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding HoldMaxMs, Converter={StaticResource IntText}}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <CheckBox Content="Custom delay after" IsChecked="{Binding UseCustomDelay}" />
-                        <TextBox Classes="num" Text="{Binding DelayMinMs, Converter={StaticResource IntText}}"
-                                 IsEnabled="{Binding UseCustomDelay}" />
-                        <TextBlock Text="to" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding DelayMaxMs, Converter={StaticResource IntText}}"
-                                 IsEnabled="{Binding UseCustomDelay}" />
-                        <TextBlock Text="ms - otherwise the sequence default" Foreground="Gray"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                </StackPanel>
+                </Panel>
             </Border>
         </DataTemplate>
 
         <!-- Delay -->
         <DataTemplate DataType="steps:DelayStepViewModel">
             <Border Classes="step" Classes.pinned="{Binding IsPinned}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Classes="kind" Text="{Binding Kind}" />
-                            <Border Classes="pinbadge" IsVisible="{Binding IsPinned}"
-                                    ToolTip.Tip="Interleave pins this step: it runs in every Nth slot, and the rest keep their normal order.">
-                                <TextBlock Text="Pinned" FontSize="11" Foreground="White" />
-                            </Border>
+                <Panel>
+                    <Border Classes="stripe" Background="{x:Static conv:StepTintConverter.Delay}" />
+                    <StackPanel Spacing="8" Margin="16,8,8,12">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StepHeader}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Classes="field" Text="Wait" />
+                            <TextBox Classes="num" Text="{Binding MinMs, Converter={StaticResource IntText}}" />
+                            <TextBlock Classes="field" Text="to" />
+                            <TextBox Classes="num" Text="{Binding MaxMs, Converter={StaticResource IntText}}" />
+                            <TextBlock Classes="field" Text="ms" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-                            <Button Classes="rowbtn" Content="Up" Command="{Binding MoveUpCommand}" />
-                            <Button Classes="rowbtn" Content="Down" Command="{Binding MoveDownCommand}" />
-                            <Button Classes="rowbtn" Content="Remove" Command="{Binding RemoveCommand}" />
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Wait ms:" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding MinMs, Converter={StaticResource IntText}}" />
-                        <TextBlock Text="to" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding MaxMs, Converter={StaticResource IntText}}" />
                     </StackPanel>
-                </StackPanel>
+                </Panel>
             </Border>
         </DataTemplate>
 
         <!-- Loop -->
         <DataTemplate DataType="steps:LoopStepViewModel">
             <Border Classes="step" Classes.pinned="{Binding IsPinned}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Classes="kind" Text="{Binding Kind}" />
-                            <Border Classes="pinbadge" IsVisible="{Binding IsPinned}"
-                                    ToolTip.Tip="Interleave pins this step: it runs in every Nth slot, and the rest keep their normal order.">
-                                <TextBlock Text="Pinned" FontSize="11" Foreground="White" />
-                            </Border>
+                <Panel>
+                    <Border Classes="stripe" Background="{x:Static conv:StepTintConverter.Loop}" />
+                    <StackPanel Spacing="8" Margin="16,8,8,12">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StepHeader}" />
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <CheckBox Content="Until toggled off" IsChecked="{Binding LoopForever}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !LoopForever}">
+                                    <TextBox Classes="num" Text="{Binding Iterations, Converter={StaticResource IntText}}" />
+                                    <TextBlock Classes="field" Text="times" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0,0,0">
+                                <TextBlock Classes="field" Text="Order" />
+                                <ComboBox Width="150" ItemsSource="{Binding AllSequenceTypes}"
+                                          SelectedItem="{Binding Ordering}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBurst}">
+                                    <TextBlock Classes="field" Text="x" />
+                                    <TextBox Classes="num" Text="{Binding BurstCount, Converter={StaticResource IntText}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Classes="field" Text="Interleave" />
+                            <ComboBox Width="130" ItemsSource="{Binding AllInterleavePeriods}"
+                                      SelectedItem="{Binding InterleavePeriod}"
+                                      ItemTemplate="{StaticResource InterleaveItemTemplate}" />
+                            <TextBlock Classes="field small" Text="{Binding InterleaveHint}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-                            <Button Classes="rowbtn" Content="Up" Command="{Binding MoveUpCommand}" />
-                            <Button Classes="rowbtn" Content="Down" Command="{Binding MoveDownCommand}" />
-                            <Button Classes="rowbtn" Content="Remove" Command="{Binding RemoveCommand}" />
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <CheckBox Content="Loop until toggled off" IsChecked="{Binding LoopForever}" />
-                        <TextBlock Text="Times:" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding Iterations, Converter={StaticResource IntText}}"
-                                 IsEnabled="{Binding !LoopForever}" />
+                        <Border Classes="branch">
+                            <ContentControl Content="{Binding Body}" />
+                        </Border>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Order:" VerticalAlignment="Center" />
-                        <ComboBox Width="150" ItemsSource="{Binding AllSequenceTypes}"
-                                  SelectedItem="{Binding Ordering}" />
-                        <TextBlock Text="Burst x" VerticalAlignment="Center" />
-                        <TextBox Classes="num" Text="{Binding BurstCount, Converter={StaticResource IntText}}"
-                                 IsEnabled="{Binding IsBurst}" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Interleave:" VerticalAlignment="Center" />
-                        <ComboBox Width="130" ItemsSource="{Binding AllInterleavePeriods}"
-                                  SelectedItem="{Binding InterleavePeriod}"
-                                  ItemTemplate="{StaticResource InterleaveItemTemplate}" />
-                        <TextBlock Text="{Binding InterleaveHint}" Foreground="Gray" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Border Classes="branch">
-                        <ContentControl Content="{Binding Body}" />
-                    </Border>
-                </StackPanel>
+                </Panel>
             </Border>
         </DataTemplate>
 
         <!-- Conditional branch -->
         <DataTemplate DataType="steps:ConditionalBranchStepViewModel">
             <Border Classes="step" Classes.pinned="{Binding IsPinned}">
-                <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto">
+                <Panel>
+                    <Border Classes="stripe" Background="{x:Static conv:StepTintConverter.Branch}" />
+                    <StackPanel Spacing="8" Margin="16,8,8,12">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StepHeader}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Classes="kind" Text="{Binding Kind}" />
-                            <Border Classes="pinbadge" IsVisible="{Binding IsPinned}"
-                                    ToolTip.Tip="Interleave pins this step: it runs in every Nth slot, and the rest keep their normal order.">
-                                <TextBlock Text="Pinned" FontSize="11" Foreground="White" />
-                            </Border>
+                            <TextBlock Classes="field" Text="Key" />
+                            <ComboBox Width="130" ItemsSource="{Binding AllKeys}" SelectedItem="{Binding WatchKey}"
+                                      ItemTemplate="{StaticResource KeyItemTemplate}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-                            <Button Classes="rowbtn" Content="Up" Command="{Binding MoveUpCommand}" />
-                            <Button Classes="rowbtn" Content="Down" Command="{Binding MoveDownCommand}" />
-                            <Button Classes="rowbtn" Content="Remove" Command="{Binding RemoveCommand}" />
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="If key held:" VerticalAlignment="Center" />
-                        <ComboBox Width="130" ItemsSource="{Binding AllKeys}" SelectedItem="{Binding WatchKey}"
-                                  ItemTemplate="{StaticResource KeyItemTemplate}" />
+                        <TextBlock Classes="label" Text="WHILE HELD" Margin="0,4,0,0" />
+                        <Border Classes="branch">
+                            <ContentControl Content="{Binding ThenBranch}" />
+                        </Border>
+                        <TextBlock Classes="label" Text="OTHERWISE" Margin="0,4,0,0" />
+                        <Border Classes="branch">
+                            <ContentControl Content="{Binding ElseBranch}" />
+                        </Border>
                     </StackPanel>
-                    <TextBlock Text="Then:" Foreground="Gray" />
-                    <Border Classes="branch">
-                        <ContentControl Content="{Binding ThenBranch}" />
-                    </Border>
-                    <TextBlock Text="Else:" Foreground="Gray" />
-                    <Border Classes="branch">
-                        <ContentControl Content="{Binding ElseBranch}" />
-                    </Border>
-                </StackPanel>
+                </Panel>
             </Border>
         </DataTemplate>
 
     </Window.DataTemplates>
 
-    <DockPanel>
+    <TabControl SelectedIndex="0" Padding="0">
+        <TabControl.Template>
+            <ControlTemplate TargetType="TabControl">
+                <DockPanel>
+                    <!-- The rail: brand, the pages, and at its foot the engine state plus the quick toggles,
+                         so they are visible from every page. -->
+                    <Border DockPanel.Dock="Left" Width="212" Background="{StaticResource Rail}"
+                            BorderBrush="#24262B" BorderThickness="0,0,1,0">
+                        <DockPanel Margin="14,20,14,16">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,0,0,22">
+                                <Border Classes="keycap" Padding="0" Width="28" Height="28" MinWidth="28"
+                                        BorderBrush="{StaticResource Accent}">
+                                    <TextBlock Text="K" FontSize="13" Foreground="{StaticResource AccentText}"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Klakr" FontFamily="{StaticResource Display}" FontSize="20"
+                                           FontWeight="Medium" VerticalAlignment="Center" />
+                            </StackPanel>
 
-      <!-- Update banner - sits above the platform notice so both can show if needed. -->
-      <Border DockPanel.Dock="Top" Background="#1F4D2F" Padding="12,8"
-              IsVisible="{Binding IsUpdateBannerVisible}">
-          <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="#B8F0C6"
-                         Text="{Binding AvailableUpdateVersion, StringFormat='Update available: v{0}'}" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                  <Button Content="Install and restart"
-                          Command="{Binding InstallUpdateCommand}"
-                          IsEnabled="{Binding CanInstallUpdate}"
-                          ToolTip.Tip="Downloads the update via Velopack and restarts. Disabled in dev builds." />
-                  <Button Content="Skip this version" Command="{Binding SkipUpdateCommand}" />
-                  <Button Content="Later" Command="{Binding DismissUpdateCommand}"
-                          ToolTip.Tip="Hide until the next hourly check." />
-              </StackPanel>
-          </Grid>
-      </Border>
-
-      <!-- Platform warning banner (Wayland / macOS) -->
-      <Border DockPanel.Dock="Top" Background="#3D2A00" Padding="12,8"
-              IsVisible="{Binding HasPlatformNotice}">
-          <TextBlock Text="{Binding PlatformNotice}" Foreground="Orange" TextWrapping="Wrap" />
-      </Border>
-
-      <!-- Status bar (always visible across all tabs): engine state at a glance plus the
-           quick toggles. Profile actions live in the Sequence tab. -->
-      <Border DockPanel.Dock="Bottom" Background="#18808080" CornerRadius="4"
-              Padding="8" Margin="10,0,10,10">
-          <Grid ColumnDefinitions="*,Auto,Auto">
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-                  <TextBlock Text="Engine:" VerticalAlignment="Center" Foreground="Gray" />
-                  <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="Bold" />
-              </StackPanel>
-              <ToggleButton Grid.Column="1" Content="Keep Awake"
-                            IsChecked="{Binding KeepAwakeActive}"
-                            Margin="0,0,6,0"
-                            ToolTip.Tip="Prevent sleep and/or fool activity-tracking apps like Teams / Slack." />
-              <ToggleButton Grid.Column="2" Content="Display preset"
-                            IsChecked="{Binding DisplayPresetActive}"
-                            IsVisible="{Binding IsNvidiaAvailable}"
-                            ToolTip.Tip="On: apply each monitor's saved preset. Off: restore NVIDIA defaults." />
-          </Grid>
-      </Border>
-
-      <!-- Tabs -->
-      <TabControl SelectedIndex="0" Margin="10,0,10,8">
-
-                <TabItem Header="Sequence">
-                  <Grid ColumnDefinitions="250,*" Margin="0,8,0,0">
-
-                    <!-- Left: profile list, its actions, and the overlay (which only serves profiles) -->
-                    <Border Grid.Column="0" Background="#18808080" CornerRadius="4" Padding="8" Margin="0,0,8,0">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Profiles" FontSize="16" FontWeight="Bold"
-                                       Margin="0,0,0,8" />
-
-                            <!-- Overlay: saves live on any change. Shown only while a profile is enabled. -->
-                            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,14,0,0">
-                                <TextBlock Text="Overlay" FontWeight="Bold" />
-                                <CheckBox Content="Show status dot"
-                                          IsChecked="{Binding OverlayVisible}"
-                                          ToolTip.Tip="Green while a sequence runs, red while idle. Appears only while at least one profile is enabled, so enabling or disabling profiles is all it takes." />
-                                <StackPanel Spacing="6" IsEnabled="{Binding OverlayVisible}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="Anchor:" VerticalAlignment="Center" Width="50" />
-                                        <ComboBox Width="160" ItemsSource="{Binding AllOverlayAnchors}"
-                                                  SelectedItem="{Binding OverlayAnchor}" />
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+                                <TextBlock Classes="label" Text="ENGINE" Margin="4,0,0,0" />
+                                <Border Classes="pill" HorizontalAlignment="Stretch" Padding="12,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                                 Fill="{Binding IsRunning, Converter={x:Static theme:Tone.OnOff}}" />
+                                        <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                                ToolTip.Tip="Pixel nudge from the anchor: X+ right, Y+ down">
-                                        <TextBlock Text="Nudge:" VerticalAlignment="Center" Width="50" />
-                                        <TextBlock Text="X" VerticalAlignment="Center" />
-                                        <TextBox Classes="num" Width="56"
-                                                 Text="{Binding OverlayOffsetX, Converter={StaticResource IntText}}" />
-                                        <TextBlock Text="Y" VerticalAlignment="Center" />
-                                        <TextBox Classes="num" Width="56"
-                                                 Text="{Binding OverlayOffsetY, Converter={StaticResource IntText}}" />
-                                    </StackPanel>
+                                </Border>
+                                <TextBlock Classes="label" Text="QUICK TOGGLES" Margin="4,8,0,0" />
+                                <ToggleButton Classes="quick" Content="Keep Awake"
+                                              IsChecked="{Binding KeepAwakeActive}"
+                                              ToolTip.Tip="Prevent sleep and/or fool activity-tracking apps like Teams / Slack." />
+                                <ToggleButton Classes="quick" Content="Display preset"
+                                              IsChecked="{Binding DisplayPresetActive}"
+                                              IsVisible="{Binding IsNvidiaAvailable}"
+                                              ToolTip.Tip="On: apply each monitor's saved preset. Off: restore NVIDIA defaults." />
+                            </StackPanel>
+
+                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Banners sit above every page. -->
+                    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="24,16,24,0"
+                                IsVisible="{Binding IsUpdateBannerVisible}">
+                        <Border Classes="banner ready">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock VerticalAlignment="Center" Foreground="#B8F0C6" FontWeight="SemiBold"
+                                           Text="{Binding AvailableUpdateVersion, StringFormat='Update available: v{0}'}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="accent" Content="Install and restart"
+                                            Command="{Binding InstallUpdateCommand}"
+                                            IsEnabled="{Binding CanInstallUpdate}"
+                                            ToolTip.Tip="Downloads the update via Velopack and restarts. Disabled in dev builds." />
+                                    <Button Classes="plain" Content="Skip this version" Command="{Binding SkipUpdateCommand}" />
+                                    <Button Classes="plain" Content="Later" Command="{Binding DismissUpdateCommand}"
+                                            ToolTip.Tip="Hide until the next hourly check." />
                                 </StackPanel>
-                                <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                           Text="Appears only while a profile is enabled." />
-                            </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                    <Border DockPanel.Dock="Top" Classes="banner warn" Margin="24,16,24,0"
+                            IsVisible="{Binding HasPlatformNotice}">
+                        <TextBlock Text="{Binding PlatformNotice}" TextWrapping="Wrap" />
+                    </Border>
 
-                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
-                                <Button Content="New" Command="{Binding NewProfileCommand}" />
-                                <Button Content="Duplicate" Command="{Binding DuplicateProfileCommand}" />
-                                <Button Content="Delete" Command="{Binding DeleteProfileCommand}" />
-                            </StackPanel>
+                    <ContentPresenter Name="PART_SelectedContentHost"
+                                      Content="{TemplateBinding SelectedContent}"
+                                      ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+                </DockPanel>
+            </ControlTemplate>
+        </TabControl.Template>
+        <TabControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel />
+            </ItemsPanelTemplate>
+        </TabControl.ItemsPanel>
 
-                            <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
+        <!-- ============================== Sequence ============================== -->
+        <TabItem Classes="rail">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Classes="navicon" Data="M2,4 L14,4 M2,8 L10,8 M2,12 L12,12" />
+                    <TextBlock Text="Sequences" VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <Grid ColumnDefinitions="236,*" Margin="20,20,20,20">
+
+                <!-- Left: profile list and its actions, then the overlay (which only serves profiles) -->
+                <DockPanel Grid.Column="0" Margin="0,0,16,0">
+                    <!-- Overlay: saves live on any change. Shown only while a profile is enabled. -->
+                    <Border DockPanel.Dock="Bottom" Classes="card" Padding="14" Margin="0,12,0,0">
+                        <StackPanel Spacing="10">
+                            <TextBlock Classes="label" Text="STATUS OVERLAY" />
+                            <CheckBox Content="Show status dot"
+                                      IsChecked="{Binding OverlayVisible}"
+                                      ToolTip.Tip="Green while a sequence runs, red while idle. Appears only while at least one profile is enabled, so enabling or disabling profiles is all it takes." />
+                            <StackPanel Spacing="8" IsEnabled="{Binding OverlayVisible}">
+                                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AllOverlayAnchors}"
+                                          SelectedItem="{Binding OverlayAnchor}"
+                                          ItemTemplate="{StaticResource WordsItemTemplate}"
+                                          ToolTip.Tip="Where on screen the dot sits" />
+                                <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6"
+                                      ToolTip.Tip="Pixel nudge from the anchor: X+ right, Y+ down">
+                                    <TextBlock Classes="field" Text="X" />
+                                    <TextBox Grid.Column="1" Classes="num" Width="NaN"
+                                             Text="{Binding OverlayOffsetX, Converter={StaticResource IntText}}" />
+                                    <TextBlock Grid.Column="2" Classes="field" Text="Y" Margin="4,0,0,0" />
+                                    <TextBox Grid.Column="3" Classes="num" Width="NaN"
+                                             Text="{Binding OverlayOffsetY, Converter={StaticResource IntText}}" />
+                                </Grid>
+                            </StackPanel>
+                            <TextBlock Classes="quiet small" Text="Nudge in pixels. Shows only while a profile is enabled." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" Padding="10,14,10,10">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,-6,0,6">
+                                <TextBlock Classes="label" Text="PROFILES" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                    <Button Classes="icon" Command="{Binding NewProfileCommand}" ToolTip.Tip="New profile">
+                                        <Path Classes="glyph" Data="M7,2 L7,12 M2,7 L12,7" />
+                                    </Button>
+                                    <Button Classes="icon" Command="{Binding DuplicateProfileCommand}" ToolTip.Tip="Duplicate profile">
+                                        <Path Classes="glyph" Data="M4.5,4.5 L12.5,4.5 L12.5,12.5 L4.5,12.5 Z M1.5,9.5 L1.5,1.5 L9.5,1.5" />
+                                    </Button>
+                                    <Button Classes="icon danger" Command="{Binding DeleteProfileCommand}" ToolTip.Tip="Delete profile">
+                                        <Path Classes="glyph" Data="M2,3.5 L12,3.5 M5.5,3.5 L5.5,1.5 L8.5,1.5 L8.5,3.5 M3.5,3.5 L4.2,12.5 L9.8,12.5 L10.5,3.5" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <ListBox Classes="profiles" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                        <StackPanel Orientation="Horizontal" Spacing="10"
                                                     ToolTip.Tip="Green = enabled (listens for its hotkey); gray = disabled">
-                                            <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                                                      Fill="{Binding StatusBrush}" />
-                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
                         </DockPanel>
                     </Border>
+                </DockPanel>
 
-                    <!-- Right: the selected profile. Every change saves automatically. -->
-                    <DockPanel Grid.Column="1">
-                        <!-- Profile metadata -->
-                        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Profile name:" VerticalAlignment="Center" Width="90" />
-                                <TextBox Width="220" Text="{Binding ProfileName}" />
-                                <Button Content="{Binding EnableButtonLabel}"
-                                        Command="{Binding ToggleProfileEnabledCommand}"
-                                        Classes.accent="{Binding !ProfileEnabled}"
-                                        MinWidth="72" HorizontalContentAlignment="Center"
-                                        ToolTip.Tip="Enabled profiles listen for their hotkey. Takes effect immediately." />
-                                <TextBlock Text="{Binding ProfileStatusText}" Foreground="Gray"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding NameWarning}" Foreground="Orange" Margin="98,0,0,0"
+                <!-- Right: the selected profile. Every change saves automatically. -->
+                <DockPanel Grid.Column="1">
+                    <!-- Header: the name as the title, its state under it, and the two things you do to it. -->
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                        <StackPanel Spacing="2">
+                            <TextBox Classes="titlebox" Text="{Binding ProfileName}" HorizontalAlignment="Left"
+                                     MinWidth="200" MaxWidth="420" ToolTip.Tip="Rename this profile" />
+                            <TextBlock Classes="quiet small" Text="{Binding ProfileStatusText}" Margin="9,0,0,0" />
+                            <TextBlock Classes="problem" Text="{Binding NameWarning}" Margin="9,0,0,0"
                                        IsVisible="{Binding NameWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Hotkey:" VerticalAlignment="Center" Width="90" />
-                                <TextBlock Text="{Binding HotkeyText}" VerticalAlignment="Center" MinWidth="120"
-                                           FontWeight="Bold" />
-                                <Button Content="Set hotkey" Command="{Binding CaptureHotkeyCommand}" />
-                                <Button Content="Test (start / stop)" Command="{Binding ToggleEngineCommand}"
-                                        ToolTip.Tip="Runs this profile now, enabled or not. Click again to stop." />
-                                <TextBlock Text="{Binding HotkeyWarning}" Foreground="Orange"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Sequence type:" VerticalAlignment="Center" Width="90" />
-                                <ComboBox Width="150" ItemsSource="{Binding AllSequenceTypes}"
-                                          SelectedItem="{Binding Ordering}" />
-                                <TextBlock Text="Burst x" VerticalAlignment="Center" />
-                                <TextBox Classes="num" Text="{Binding BurstCount, Converter={StaticResource IntText}}"
-                                         IsEnabled="{Binding IsBurst}" />
-                                <TextBlock Text="Default delay ms:" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                <TextBox Classes="num" Text="{Binding DefaultDelayMinMs, Converter={StaticResource IntText}}" />
-                                <TextBlock Text="to" VerticalAlignment="Center" />
-                                <TextBox Classes="num" Text="{Binding DefaultDelayMaxMs, Converter={StaticResource IntText}}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Interleave:" VerticalAlignment="Center" Width="90" />
-                                <ComboBox Width="150" ItemsSource="{Binding AllInterleavePeriods}"
-                                          SelectedItem="{Binding InterleavePeriod}"
-                                          ItemTemplate="{StaticResource InterleaveItemTemplate}"
-                                          ToolTip.Tip="Takes one step out of the pattern and runs it in every Nth slot; the rest keep their normal order. With Burst, a whole burst group is one slot." />
-                                <TextBlock Text="{Binding InterleaveHint}" Foreground="Gray"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
                         </StackPanel>
-
-                        <!-- Preview, pinned under the editor: the keys each iteration presses, read
-                             from the same schedule the engine runs. Scrolls sideways for long rows. -->
-                        <HeaderedContentControl DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <HeaderedContentControl.Header>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding PreviewHeader}" FontWeight="Bold" />
-                                    <TextBlock Text="keys only - delays and timing not shown" Foreground="Gray"
-                                               FontSize="11" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top"
+                                    Margin="0,4,0,0">
+                            <Button Command="{Binding ToggleEngineCommand}" IsVisible="{Binding !IsRunning}"
+                                    ToolTip.Tip="Runs this profile now, enabled or not. Click again to stop.">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Path Fill="{StaticResource Ink}" Data="M0,0 L9,5 L0,10 Z" VerticalAlignment="Center" />
+                                    <TextBlock Text="Run now" />
                                 </StackPanel>
-                            </HeaderedContentControl.Header>
-                            <Border Background="#18808080" CornerRadius="4" Padding="6" Margin="0,4,0,0">
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                                              VerticalScrollBarVisibility="Auto" MaxHeight="170">
-                                    <ItemsControl ItemsSource="{Binding PreviewRows}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
-                                                    <TextBlock Text="{Binding Label}" Width="18" TextAlignment="Right"
-                                                               Foreground="Gray" VerticalAlignment="Center" />
-                                                    <ItemsControl ItemsSource="{Binding Chips}">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <StackPanel Orientation="Horizontal" Spacing="3" />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Border Classes="chip"
-                                                                        Classes.pinned="{Binding IsPinned}"
-                                                                        Classes.condition="{Binding IsCondition}"
-                                                                        Classes.marker="{Binding IsMarker}">
-                                                                    <TextBlock Text="{Binding Text}" />
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                            </Button>
+                            <Button Command="{Binding ToggleEngineCommand}" IsVisible="{Binding IsRunning}"
+                                    ToolTip.Tip="Stop the running sequence.">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Rectangle Width="9" Height="9" Fill="{StaticResource Ink}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Stop" />
+                                </StackPanel>
+                            </Button>
+                            <Button Content="{Binding EnableButtonLabel}"
+                                    Command="{Binding ToggleProfileEnabledCommand}"
+                                    Classes.accent="{Binding !ProfileEnabled}"
+                                    MinWidth="86" HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Enabled profiles listen for their hotkey. Takes effect immediately." />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Preview: see below. Declared here so it docks before the scrolling middle. -->
+                    <ContentControl DockPanel.Dock="Bottom" Content="{Binding}" ContentTemplate="{StaticResource PreviewPanel}" />
+
+                    <!-- The profile's settings and its steps scroll together, so a short window still shows steps. -->
+                    <ScrollViewer Padding="0,0,12,0">
+                        <StackPanel>
+                            <Border Classes="card" Padding="18,12" Margin="0,0,0,14">
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                                    <TextBlock Grid.Row="0" Classes="field" Text="Hotkey" />
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                                        <Border Classes="keycap">
+                                            <TextBlock Text="{Binding HotkeyText}" />
+                                        </Border>
+                                        <Button Content="Change" Command="{Binding CaptureHotkeyCommand}"
+                                                ToolTip.Tip="Then press the key (or remapped mouse button) that should toggle this sequence." />
+                                        <TextBlock Classes="problem" Text="{Binding HotkeyWarning}" VerticalAlignment="Center" />
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="1" Classes="field" Text="Sequence type" />
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <ComboBox Width="160" ItemsSource="{Binding AllSequenceTypes}"
+                                                  SelectedItem="{Binding Ordering}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBurst}">
+                                            <TextBlock Classes="field" Text="Burst x" />
+                                            <TextBox Classes="num" Text="{Binding BurstCount, Converter={StaticResource IntText}}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="2" Classes="field" Text="Default delay" />
+                                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                ToolTip.Tip="Waited after every key tap that doesn't set its own delay. A random value in the range each time.">
+                                        <TextBox Classes="num" Text="{Binding DefaultDelayMinMs, Converter={StaticResource IntText}}" />
+                                        <TextBlock Classes="field" Text="to" />
+                                        <TextBox Classes="num" Text="{Binding DefaultDelayMaxMs, Converter={StaticResource IntText}}" />
+                                        <TextBlock Classes="field" Text="ms" />
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="3" Classes="field" Text="Interleave" />
+                                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <ComboBox Width="160" ItemsSource="{Binding AllInterleavePeriods}"
+                                                  SelectedItem="{Binding InterleavePeriod}"
+                                                  ItemTemplate="{StaticResource InterleaveItemTemplate}"
+                                                  ToolTip.Tip="Takes one step out of the pattern and runs it in every Nth slot; the rest keep their normal order. With Burst, a whole burst group is one slot." />
+                                        <TextBlock Classes="field small" Text="{Binding InterleaveHint}" />
+                                    </StackPanel>
+                                </Grid>
                             </Border>
-                        </HeaderedContentControl>
 
-                        <!-- Sequence editor -->
-                        <HeaderedContentControl Header="Sequence (runs on a loop while toggled on)">
-                            <ScrollViewer Margin="0,6,0,0">
-                                <ContentControl Content="{Binding Sequence}" />
-                            </ScrollViewer>
-                        </HeaderedContentControl>
-                    </DockPanel>
-                  </Grid>
-                </TabItem>
-
-                <TabItem Header="Send Key">
-                    <ScrollViewer>
-                        <StackPanel Spacing="14" Margin="8,12,8,8" MaxWidth="560" HorizontalAlignment="Left">
-
-                            <TextBlock TextWrapping="Wrap" Foreground="Gray"
-                                       Text="Synthesize a key your keyboard does not have - useful for binding things like F24 in Discord for push-to-talk. Pick the key, set a countdown so you can Alt-Tab to the target app, then Tap (single press) or Hold (until you Release)." />
-
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Key:" VerticalAlignment="Center" Width="90" />
-                                <ComboBox Width="160" ItemsSource="{Binding AllSendKeys}"
-                                          SelectedItem="{Binding SelectedSendKey}"
-                                          ItemTemplate="{StaticResource KeyItemTemplate}"
-                                          IsEnabled="{Binding CanEditSendInputs}" />
-                                <TextBlock Text="{Binding SendKeyDescription}" Foreground="Gray"
-                                           VerticalAlignment="Center" />
+                            <!-- Sequence editor -->
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,0,0,8">
+                                <TextBlock Classes="label" Text="STEPS" VerticalAlignment="Center" />
+                                <TextBlock Classes="quiet small" Text="run on a loop while toggled on" VerticalAlignment="Center" />
                             </StackPanel>
+                            <ContentControl Content="{Binding Sequence}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
+        </TabItem>
+
+        <!-- ============================== Send Key ============================== -->
+        <TabItem Classes="rail">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Classes="navicon" Data="M2,4 L14,4 L14,12 L2,12 Z M5,8 L11,8" />
+                    <TextBlock Text="Send Key" VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer>
+                <StackPanel Classes="page">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="title" Text="Send Key" />
+                        <TextBlock Classes="quiet"
+                                   Text="Press a key your keyboard does not have - handy for binding F13-F24 in Discord for push-to-talk. Pick the key, give yourself a countdown to switch to the target app, then tap it or hold it." />
+                    </StackPanel>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="16">
+                            <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                                <TextBlock Classes="field" Text="Key" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                                    <ComboBox Width="160" ItemsSource="{Binding AllSendKeys}"
+                                              SelectedItem="{Binding SelectedSendKey}"
+                                              ItemTemplate="{StaticResource KeyItemTemplate}"
+                                              IsEnabled="{Binding CanEditSendInputs}" />
+                                    <TextBlock Classes="field small" Text="{Binding SendKeyDescription}" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="1" Classes="field" Text="Countdown" />
+                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <TextBox Classes="num" Text="{Binding CountdownSeconds, Converter={StaticResource IntText}}"
+                                             IsEnabled="{Binding CanEditSendInputs}" />
+                                    <TextBlock Classes="field" Text="seconds (0 = right away)" />
+                                </StackPanel>
+                            </Grid>
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Countdown:" VerticalAlignment="Center" Width="90" />
-                                <TextBox Classes="num" Text="{Binding CountdownSeconds, Converter={StaticResource IntText}}"
-                                         IsEnabled="{Binding CanEditSendInputs}" />
-                                <TextBlock Text="seconds before send (0 = immediate)"
-                                           Foreground="Gray" VerticalAlignment="Center" />
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Tap once" Command="{Binding TapSendKeyCommand}"
+                                <Button Classes="accent big" Content="Tap once" Command="{Binding TapSendKeyCommand}"
                                         IsEnabled="{Binding CanEditSendInputs}"
                                         ToolTip.Tip="Press and release after the countdown." />
-                                <Button Content="{Binding HoldButtonLabel}"
+                                <Button Classes="big" Content="{Binding HoldButtonLabel}"
                                         Command="{Binding ToggleHoldSendKeyCommand}"
                                         IsEnabled="{Binding !IsCountdownActive}"
                                         ToolTip.Tip="Hold until clicked again. Released automatically on app quit." />
-                                <Button Content="Cancel" Command="{Binding CancelSendCommand}"
+                                <Button Classes="big plain" Content="Cancel" Command="{Binding CancelSendCommand}"
                                         IsVisible="{Binding IsCountdownActive}" />
                             </StackPanel>
 
-                            <TextBlock Text="{Binding SendStatus}" Foreground="LightGray"
-                                       FontWeight="Bold" />
-
+                            <TextBlock Text="{Binding SendStatus}" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AccentText}"
+                                       IsVisible="{Binding SendStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
 
-                <TabItem Header="Display" IsVisible="{Binding IsNvidiaAvailable}">
-                    <ScrollViewer>
-                        <StackPanel Spacing="14" Margin="8,12,8,8">
+        <!-- ============================== Display ============================== -->
+        <TabItem Classes="rail" IsVisible="{Binding IsNvidiaAvailable}">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Classes="navicon" Data="M2,3 L14,3 L14,11 L2,11 Z M6,14 L10,14 M8,11 L8,14" />
+                    <TextBlock Text="Display" VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer>
+                <StackPanel Classes="page">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="title" Text="Display" />
+                        <TextBlock Classes="quiet"
+                                   Text="Sliders preview live on the selected monitor. Save to keep them as that monitor's preset; the Display preset toggle in the rail flips every monitor between its preset and NVIDIA defaults." />
+                    </StackPanel>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Monitor:" VerticalAlignment="Center" Width="90" />
-                                <ComboBox Width="320" ItemsSource="{Binding MonitorChoices}"
-                                          SelectedItem="{Binding SelectedMonitorChoice}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Classes="field" Text="Monitor" />
+                        <ComboBox Width="340" ItemsSource="{Binding MonitorChoices}"
+                                  SelectedItem="{Binding SelectedMonitorChoice}" />
+                    </StackPanel>
+
+                    <Border Classes="banner warn" IsVisible="{Binding !IsGammaSupported}">
+                        <TextBlock Text="{Binding GammaUnavailableMessage}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="130,*,64"
+                              RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                              RowSpacing="6" ColumnSpacing="12">
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="field" Text="Brightness"
+                                       IsEnabled="{Binding IsGammaSupported}" />
+                            <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="100"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    IsEnabled="{Binding IsGammaSupported}"
+                                    Value="{Binding DisplayBrightness}" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="mono" VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       IsEnabled="{Binding IsGammaSupported}"
+                                       Text="{Binding DisplayBrightness, StringFormat='{}{0} %'}" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="Contrast"
+                                       IsEnabled="{Binding IsGammaSupported}" />
+                            <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    IsEnabled="{Binding IsGammaSupported}"
+                                    Value="{Binding DisplayContrast}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="mono" VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       IsEnabled="{Binding IsGammaSupported}"
+                                       Text="{Binding DisplayContrast, StringFormat='{}{0} %'}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="field" Text="Gamma"
+                                       IsEnabled="{Binding IsGammaSupported}" />
+                            <Slider Grid.Row="2" Grid.Column="1" Minimum="0.30" Maximum="2.80"
+                                    TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                    IsEnabled="{Binding IsGammaSupported}"
+                                    Value="{Binding DisplayGamma}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Classes="mono" VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       IsEnabled="{Binding IsGammaSupported}"
+                                       Text="{Binding DisplayGamma, StringFormat='{}{0:0.00}'}" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="field" Text="Digital vibrance" />
+                            <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="100"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="{Binding DisplayVibrance}" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Classes="mono" VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Text="{Binding DisplayVibrance, StringFormat='{}{0} %'}" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Classes="field" Text="Hue" />
+                            <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="359"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="{Binding DisplayHue}" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Classes="mono" VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Text="{Binding DisplayHue, StringFormat='{}{0}°'}" />
+                        </Grid>
+                    </Border>
+
+                    <Button Classes="accent big" Content="Save preset for this monitor"
+                            Command="{Binding SaveDisplayPresetCommand}"
+                            HorizontalAlignment="Left" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ============================== Keep Awake ============================== -->
+        <TabItem Classes="rail">
+            <TabItem.Header>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Path Classes="navicon" Data="M8,2 A6,6 0 1 0 14,8 A4.5,4.5 0 0 1 8,2 Z" />
+                    <TextBlock Grid.Column="1" Text="Keep Awake" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <Ellipse Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"
+                             Fill="{Binding KeepAwakeStateBrush}" />
+                </Grid>
+            </TabItem.Header>
+            <ScrollViewer>
+                <StackPanel Classes="page">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="title" Text="Keep Awake" />
+                        <TextBlock Classes="quiet" Text="Stop the machine sleeping, or keep chat apps showing you as active." />
+                    </StackPanel>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Classes="heading" Text="Keep this machine awake" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                             Fill="{Binding KeepAwakeStateBrush}" />
+                                    <TextBlock Classes="quiet" Text="{Binding KeepAwakeStatusText}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepAwakeActive}"
+                                          OnContent="" OffContent="" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="label" Text="METHOD" />
+                                <ComboBox Width="380"
+                                          ItemsSource="{Binding AllKeepAwakeModes}"
+                                          SelectedItem="{Binding KeepAwakeMode}"
+                                          ItemTemplate="{StaticResource KeepAwakeModeItemTemplate}" />
+                                <TextBlock Classes="quiet small"
+                                           Text="Idle-only sends a key only after N seconds of no real input (won't fire while you're typing). Always sends every N seconds. Prevent-sleep uses SetThreadExecutionState with no key events." />
                             </StackPanel>
 
-                            <Border IsVisible="{Binding !IsGammaSupported}"
-                                    Background="#3A2A12" BorderBrush="#8A6420" BorderThickness="1"
-                                    CornerRadius="4" Padding="10,8">
-                                <TextBlock Text="{Binding GammaUnavailableMessage}"
-                                           Foreground="#F0C070" TextWrapping="Wrap" />
-                            </Border>
-
-                            <Grid ColumnDefinitions="120,*,70"
-                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-                                  RowSpacing="10" ColumnSpacing="8">
-
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Brightness"
-                                           VerticalAlignment="Center"
-                                           IsEnabled="{Binding IsGammaSupported}" />
-                                <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="100"
-                                        TickFrequency="1" IsSnapToTickEnabled="True"
-                                        IsEnabled="{Binding IsGammaSupported}"
-                                        Value="{Binding DisplayBrightness}" />
-                                <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right"
-                                           IsEnabled="{Binding IsGammaSupported}"
-                                           Text="{Binding DisplayBrightness, StringFormat='{}{0} %'}" />
-
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Contrast"
-                                           VerticalAlignment="Center"
-                                           IsEnabled="{Binding IsGammaSupported}" />
-                                <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100"
-                                        TickFrequency="1" IsSnapToTickEnabled="True"
-                                        IsEnabled="{Binding IsGammaSupported}"
-                                        Value="{Binding DisplayContrast}" />
-                                <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right"
-                                           IsEnabled="{Binding IsGammaSupported}"
-                                           Text="{Binding DisplayContrast, StringFormat='{}{0} %'}" />
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Gamma"
-                                           VerticalAlignment="Center"
-                                           IsEnabled="{Binding IsGammaSupported}" />
-                                <Slider Grid.Row="2" Grid.Column="1" Minimum="0.30" Maximum="2.80"
-                                        TickFrequency="0.05" IsSnapToTickEnabled="True"
-                                        IsEnabled="{Binding IsGammaSupported}"
-                                        Value="{Binding DisplayGamma}" />
-                                <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right"
-                                           IsEnabled="{Binding IsGammaSupported}"
-                                           Text="{Binding DisplayGamma, StringFormat='{}{0:0.00}'}" />
-
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Digital vibrance"
-                                           VerticalAlignment="Center" />
-                                <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="100"
-                                        TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="{Binding DisplayVibrance}" />
-                                <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right"
-                                           Text="{Binding DisplayVibrance, StringFormat='{}{0} %'}" />
-
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Hue"
-                                           VerticalAlignment="Center" />
-                                <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="359"
-                                        TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="{Binding DisplayHue}" />
-                                <TextBlock Grid.Row="4" Grid.Column="2" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right"
-                                           Text="{Binding DisplayHue, StringFormat='{}{0}°'}" />
+                            <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto" RowSpacing="10"
+                                  IsVisible="{Binding IsKeySimulationMode}">
+                                <TextBlock Classes="field" Text="Key" />
+                                <ComboBox Grid.Column="1" Width="160"
+                                          ItemsSource="{Binding AllSendKeys}"
+                                          SelectedItem="{Binding KeepAwakeKey}"
+                                          ItemTemplate="{StaticResource KeyItemTemplate}" />
+                                <TextBlock Grid.Row="1" Classes="field" Text="Interval" />
+                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <TextBox Classes="num"
+                                             Text="{Binding KeepAwakeIntervalSeconds, Converter={StaticResource IntText}}" />
+                                    <TextBlock Classes="field" Text="seconds (idle threshold or send cadence, by method)" />
+                                </StackPanel>
                             </Grid>
-
-                            <Button Content="Save preset for this monitor"
-                                    Command="{Binding SaveDisplayPresetCommand}"
-                                    HorizontalAlignment="Left" />
-
-                            <TextBlock Foreground="Gray" TextWrapping="Wrap"
-                                       Text="Sliders preview live on the selected monitor. Click Save to capture as the monitor's preset. The 'Display preset' toggle in the bottom bar flips all monitors with saved presets between their preset and NVIDIA defaults." />
                         </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                    </Border>
 
-                <TabItem>
-                    <TabItem.Header>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse Width="10" Height="10" VerticalAlignment="Center"
-                                     Fill="{Binding KeepAwakeStateBrush}" />
-                            <TextBlock Text="Keep Awake" VerticalAlignment="Center" />
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="label" Text="ACTIVE HOURS" />
+                            <ItemsControl ItemsSource="{Binding Hours}" HorizontalAlignment="Left" Margin="-2,0,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="12" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <ToggleButton Classes="hour" Content="{Binding Label}"
+                                                      IsChecked="{Binding IsActive}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Classes="quiet small"
+                                       Text="Pick the hours Keep Awake may fire. Leave them all off for always. Whole hours, local time." />
                         </StackPanel>
-                    </TabItem.Header>
-                    <ScrollViewer>
-                        <StackPanel Spacing="14" Margin="8,12,8,8" MaxWidth="640" HorizontalAlignment="Left">
+                    </Border>
 
-                            <StackPanel Spacing="6">
-                                <CheckBox Content="Keep this machine awake"
-                                          IsChecked="{Binding KeepAwakeActive}" />
-                                <TextBlock Foreground="Gray"
-                                           Text="{Binding KeepAwakeStatusText, StringFormat='Status: {0}'}" />
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="label" Text="TIMER" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox Content="Turn off after"
+                                          IsChecked="{Binding IsTimedActivationEnabled}"
+                                          VerticalAlignment="Center" />
+                                <TextBox Classes="num"
+                                         Text="{Binding TimedOnMinutes, Converter={StaticResource IntText}}"
+                                         IsEnabled="{Binding !IsTimedActivationEnabled}" />
+                                <TextBlock Classes="field" Text="minutes" />
+                                <Border Classes="pill" IsVisible="{Binding IsTimedActivationEnabled}" Margin="8,0,0,0">
+                                    <TextBlock Classes="mono" Foreground="#5BB974" FontWeight="SemiBold"
+                                               Text="{Binding TimedActivationRemaining, StringFormat='{}{0} left'}" />
+                                </Border>
                             </StackPanel>
-
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Method" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="8" Margin="0,6,0,0">
-                                    <ComboBox Width="360"
-                                              ItemsSource="{Binding AllKeepAwakeModes}"
-                                              SelectedItem="{Binding KeepAwakeMode}"
-                                              ItemTemplate="{StaticResource KeepAwakeModeItemTemplate}" />
-                                    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                               Text="Idle-only sends a key only after N seconds of no real input (won't fire while you're typing). Always sends every N seconds. Prevent-sleep uses SetThreadExecutionState with no key events." />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <HeaderedContentControl IsVisible="{Binding IsKeySimulationMode}">
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Key" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="8" Margin="0,6,0,0">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="Send:" Width="90" VerticalAlignment="Center" />
-                                        <ComboBox Width="160"
-                                                  ItemsSource="{Binding AllSendKeys}"
-                                                  SelectedItem="{Binding KeepAwakeKey}"
-                                                  ItemTemplate="{StaticResource KeyItemTemplate}" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="Interval:" Width="90" VerticalAlignment="Center" />
-                                        <TextBox Classes="num"
-                                                 Text="{Binding KeepAwakeIntervalSeconds, Converter={StaticResource IntText}}" />
-                                        <TextBlock Foreground="Gray" VerticalAlignment="Center"
-                                                   Text="seconds  (idle threshold or send cadence per mode)" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Active hours" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="6" Margin="0,6,0,0">
-                                    <ItemsControl ItemsSource="{Binding Hours}" HorizontalAlignment="Left">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <UniformGrid Columns="12" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <ToggleButton Content="{Binding Label}"
-                                                              IsChecked="{Binding IsActive}"
-                                                              Width="40" Height="30" Margin="2"
-                                                              Padding="0"
-                                                              HorizontalContentAlignment="Center"
-                                                              VerticalContentAlignment="Center" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                               Text="Click hours to restrict when Keep Awake fires. Leave all off for always-active. Whole hours (local time) only." />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Timed activation" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="6" Margin="0,6,0,0">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <CheckBox Content="Auto-turn-off after"
-                                                  IsChecked="{Binding IsTimedActivationEnabled}"
-                                                  VerticalAlignment="Center" />
-                                        <TextBox Classes="num"
-                                                 Text="{Binding TimedOnMinutes, Converter={StaticResource IntText}}"
-                                                 IsEnabled="{Binding !IsTimedActivationEnabled}" />
-                                        <TextBlock Text="minutes" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding TimedActivationRemaining, StringFormat='remaining: {0}'}"
-                                                   IsVisible="{Binding IsTimedActivationEnabled}"
-                                                   Foreground="#6BFF9E" FontWeight="Bold"
-                                                   VerticalAlignment="Center" Margin="12,0,0,0" />
-                                    </StackPanel>
-                                    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                               Text="Check to start the timer (turns Keep Awake on if it isn't already). Uncheck to cancel the timer; the master toggle stays as-is." />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
+                            <TextBlock Classes="quiet small"
+                                       Text="Checking it starts the timer (and turns Keep Awake on). Unchecking cancels the timer and leaves Keep Awake as it is." />
                         </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
 
-                <!-- Settings is always the last tab. New feature tabs go BEFORE this one. -->
-                <TabItem Header="Settings">
-                    <ScrollViewer>
-                        <StackPanel Spacing="18" Margin="8,12,8,8" MaxWidth="640" HorizontalAlignment="Left">
+        <!-- ============================== Settings ==============================
+             Settings is always the last page. New feature pages go BEFORE this one. -->
+        <TabItem Classes="rail">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Classes="navicon" Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M7,10.5 L7,13.5" />
+                    <TextBlock Text="Settings" VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer>
+                <StackPanel Classes="page">
+                    <TextBlock Classes="title" Text="Settings" />
 
-                            <!-- Startup: writes HKCU Run entry pointing at the current exe with the minimized flag. -->
-                            <HeaderedContentControl IsVisible="{Binding IsStartWithWindowsSupported}">
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Startup" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="6" Margin="0,6,0,0">
-                                    <CheckBox Content="Start Klakr with Windows"
-                                              IsChecked="{Binding StartWithWindows}"
-                                              ToolTip.Tip="Adds an HKCU Run entry. Path is refreshed on each launch so it survives Velopack updates." />
-                                    <TextBlock Text="Launches minimized to the system tray; click the tray icon to open the config window."
-                                               Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <!-- About: static info about the running build. -->
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="About" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="4" Margin="0,6,0,0">
-                                    <TextBlock Text="{Binding DiagnosticsKlakrVersion}" FontWeight="Bold" />
-                                    <TextBlock Text="{Binding DiagnosticsDotNet}" Foreground="Gray" />
-                                    <TextBlock Text="{Binding DiagnosticsOs}" Foreground="Gray" />
-                                    <TextBlock Text="{Binding DiagnosticsSharpHook}" Foreground="Gray" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-                                        <TextBlock Text="Source:" Foreground="Gray" VerticalAlignment="Center" />
-                                        <Button Content="{Binding DiagnosticsRepoUrl}"
-                                                Command="{Binding OpenRepoUrlCommand}"
-                                                Padding="4,0" Background="Transparent" BorderThickness="0"
-                                                Foreground="LightSkyBlue"
-                                                ToolTip.Tip="Open on GitHub" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <!-- Diagnostics log sidecar: opens a separate window. Off by default. -->
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Diagnostics log" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="6" Margin="0,6,0,0">
-                                    <CheckBox Content="Show diagnostics log"
-                                              IsChecked="{Binding ShowDiagnosticsLog}"
-                                              ToolTip.Tip="Opens a separate window streaming everything Klakr is doing. Off by default; nothing is recorded until you open it." />
-                                    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
-                                               Text="See what the app is doing internally: keys sent, engine start/stop, Keep Awake decisions, display preset applies, and more. Filter by category in the sidecar window." />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
-                            <!-- Diagnostics: live info + shortcuts for the profile / settings folders. -->
-                            <HeaderedContentControl>
-                                <HeaderedContentControl.Header>
-                                    <TextBlock Text="Diagnostics" FontWeight="Bold" />
-                                </HeaderedContentControl.Header>
-                                <StackPanel Spacing="10" Margin="0,6,0,0">
-                                    <TextBlock Text="{Binding DiagnosticsNvidia}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding DiagnosticsUpdateStatus}"
-                                                   VerticalAlignment="Center" />
-                                        <Button Content="Check now"
-                                                Command="{Binding CheckForUpdatesNowCommand}"
-                                                IsEnabled="{Binding !IsCheckingForUpdates}"
-                                                IsVisible="{Binding !IsUpdateBannerVisible}"
-                                                Padding="8,2" />
-                                        <Button Content="Install and restart"
-                                                Command="{Binding InstallUpdateCommand}"
-                                                IsEnabled="{Binding CanInstallUpdate}"
-                                                IsVisible="{Binding IsUpdateBannerVisible}"
-                                                Padding="8,2"
-                                                Background="#1F4D2F" Foreground="#B8F0C6" />
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Content="Open profiles folder"
-                                                Command="{Binding OpenProfilesFolderCommand}" />
-                                        <TextBlock Text="{Binding DiagnosticsProfilesFolder}"
-                                                   Foreground="Gray" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" MaxWidth="380" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Content="Show settings file"
-                                                Command="{Binding OpenSettingsLocationCommand}" />
-                                        <TextBlock Text="{Binding DiagnosticsSettingsFile}"
-                                                   Foreground="Gray" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" MaxWidth="380" />
-                                    </StackPanel>
-
-                                    <Button Content="Copy diagnostics to clipboard"
-                                            Click="OnCopyDiagnosticsClick"
-                                            HorizontalAlignment="Left" Margin="0,6,0,0" />
-                                    <TextBlock Text="{Binding CopyDiagnosticsStatus}"
-                                               IsVisible="{Binding HasCopyDiagnosticsStatus}"
-                                               Foreground="LightGreen" FontSize="11" />
-                                </StackPanel>
-                            </HeaderedContentControl>
-
+                    <!-- Startup: writes HKCU Run entry pointing at the current exe with the minimized flag. -->
+                    <Border Classes="card" IsVisible="{Binding IsStartWithWindowsSupported}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="label" Text="STARTUP" />
+                            <CheckBox Content="Start Klakr with Windows"
+                                      IsChecked="{Binding StartWithWindows}"
+                                      ToolTip.Tip="Adds an HKCU Run entry. Path is refreshed on each launch so it survives Velopack updates." />
+                            <TextBlock Classes="quiet small"
+                                       Text="Launches minimized to the system tray; click the tray icon to open this window." />
                         </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                    </Border>
 
-      </TabControl>
-    </DockPanel>
+                    <!-- Updates -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="label" Text="UPDATES" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding DiagnosticsUpdateStatus}" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Check now"
+                                            Command="{Binding CheckForUpdatesNowCommand}"
+                                            IsEnabled="{Binding !IsCheckingForUpdates}"
+                                            IsVisible="{Binding !IsUpdateBannerVisible}" />
+                                    <Button Classes="accent" Content="Install and restart"
+                                            Command="{Binding InstallUpdateCommand}"
+                                            IsEnabled="{Binding CanInstallUpdate}"
+                                            IsVisible="{Binding IsUpdateBannerVisible}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Diagnostics: the log sidecar, live info, and shortcuts to the profile / settings files. -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="12">
+                            <TextBlock Classes="label" Text="DIAGNOSTICS" />
+                            <StackPanel Spacing="4">
+                                <CheckBox Content="Show diagnostics log"
+                                          IsChecked="{Binding ShowDiagnosticsLog}"
+                                          ToolTip.Tip="Opens a separate window streaming everything Klakr is doing. Off by default; nothing is recorded until you open it." />
+                                <TextBlock Classes="quiet small"
+                                           Text="A separate window showing what Klakr is doing: keys sent, engine start and stop, Keep Awake decisions, display preset applies. Filter by category there." />
+                            </StackPanel>
+                            <TextBlock Text="{Binding DiagnosticsNvidia}" />
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+                                <Button Content="Open profiles folder" HorizontalAlignment="Stretch"
+                                        Command="{Binding OpenProfilesFolderCommand}" />
+                                <TextBlock Grid.Column="1" Classes="mono small" Foreground="{StaticResource Muted}"
+                                           Text="{Binding DiagnosticsProfilesFolder}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Row="1" Content="Show settings file" HorizontalAlignment="Stretch"
+                                        Command="{Binding OpenSettingsLocationCommand}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono small" Foreground="{StaticResource Muted}"
+                                           Text="{Binding DiagnosticsSettingsFile}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Content="Copy diagnostics to clipboard" Click="OnCopyDiagnosticsClick" />
+                                <TextBlock Text="{Binding CopyDiagnosticsStatus}"
+                                           IsVisible="{Binding HasCopyDiagnosticsStatus}"
+                                           Foreground="#5BB974" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- About: static info about the running build. -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="label" Text="ABOUT" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding DiagnosticsKlakrVersion}" FontWeight="SemiBold" />
+                            <TextBlock Classes="quiet" Text="{Binding DiagnosticsDotNet}" />
+                            <TextBlock Classes="quiet" Text="{Binding DiagnosticsOs}" />
+                            <TextBlock Classes="quiet" Text="{Binding DiagnosticsSharpHook}" />
+                            <Button Classes="link" Content="{Binding DiagnosticsRepoUrl}"
+                                    Command="{Binding OpenRepoUrlCommand}"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0"
+                                    ToolTip.Tip="Open on GitHub" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
 </Window>

@@ -108,7 +108,7 @@ public sealed class StepTests
         };
 
         Task running = loop.ExecuteAsync(ctx, cts.Token);
-        await Task.Delay(40);
+        await Task.Delay(40, TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 
         Func<Task> act = () => running;

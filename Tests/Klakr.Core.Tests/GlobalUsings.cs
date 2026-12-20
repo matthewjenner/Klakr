@@ -1,5 +1,5 @@
 global using Xunit;
-global using FluentAssertions;
+global using AwesomeAssertions;
 global using Klakr.Core;
 global using Klakr.Core.Engine;
 global using Klakr.Core.Input;

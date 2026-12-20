@@ -8,7 +8,7 @@
 - **Input hooks & synthesis**: SharpHook (wraps libuiohook; Windows, macOS, Linux/X11)
 - **NVIDIA color control** (Windows only, optional): NvAPIWrapper.Net for Digital Vibrance and Hue; GDI `SetDeviceGammaRamp` for Brightness, Contrast, Gamma. The Display tab is hidden when NVAPI is unavailable.
 - **Serialization**: System.Text.Json with polymorphic step (de)serialization via `JsonPolymorphismOptions`
-- **Tests**: xUnit + FluentAssertions
+- **Tests**: xunit.v3 + AwesomeAssertions
 
 ## Project structure
 
@@ -232,4 +232,4 @@ Use `JsonSerializerOptions` with `JsonPolymorphismOptions` configured on the `IS
 - `SharpHook`
 - `SharpHook.Reactive` (optional, if you want Rx-style event streams)
 - `NvAPIWrapper.Net` (Windows-only at runtime; load failure is non-fatal and just hides the Display tab)
-- `xunit`, `xunit.runner.visualstudio`, `FluentAssertions` (test project)
+- `xunit.v3`, `xunit.runner.visualstudio`, `AwesomeAssertions` (test project)

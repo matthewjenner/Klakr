@@ -1,4 +1,5 @@
-using Avalonia.Media;
+﻿using Avalonia.Media;
+using Klakr.App.Theme;
 
 namespace Klakr.App.ViewModels;
 
@@ -6,5 +7,5 @@ namespace Klakr.App.ViewModels;
 public sealed record ProfileSummary(string Name, bool Enabled)
 {
     /// <summary>Green when the profile is enabled (armed for its hotkey), grey when disabled.</summary>
-    public IBrush StatusBrush => Enabled ? Brushes.LimeGreen : Brushes.Gray;
+    public IBrush StatusBrush => Enabled ? Tone.Good : Tone.Off;
 }
